@@ -3,6 +3,7 @@
 {% from "_forms.html" import invalid, error, reauth_field with context %}
 <div class="card">
   <h1>{{ adapter.label }}</h1>
+  {% if parent %}<p class="muted">{{ _("Weiteres Depot: nutzt die Anmeldung von") }} <a href="/brokers/{{ parent }}">{{ adapters[parent].label }}</a>.</p>{% endif %}
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <h2 class="mt-m">{{ _("Zugang") }}</h2>
@@ -65,6 +66,17 @@
   </form>
   {% endif %}
 </div>
+{% if (depots or new_depot) and has_access %}
+<div class="card">
+  <h2>{{ _("Weitere Depots") }}</h2>
+  <p>{{ _("Mehrere Depots unter derselben Anmeldung: jedes mit eigener Depot-ID und eigenen Wealthfolio-Konten. Trage dafür oben auch die Depot-ID des ersten Depots ein.") }}</p>
+  {% for k in depots %}
+  <div class="broker"><div><strong>{{ adapters[k].label }}</strong></div>
+    <a class="button secondary" href="/brokers/{{ k }}">{{ _("Einrichten") }}</a></div>
+  {% endfor %}
+  {% if new_depot %}<div class="actions"><a class="button secondary" href="/brokers/{{ new_depot }}">{{ _("Weiteres Depot hinzufügen") }}</a></div>{% endif %}
+</div>
+{% endif %}
 {% if adapter.statement_label %}
 <div class="card">
   <h2>{{ adapter.statement_label }}</h2>

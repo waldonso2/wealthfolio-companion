@@ -8,6 +8,7 @@ from .deutschebank import DeutscheBankAdapter
 from .dkb import DkbAdapter
 from .enablebanking import BANKS as PSD2_BANKS
 from .fintsbank import BANKS as FINTS_BANKS
+from .scalable import DEPOTS as SCALABLE_DEPOTS
 from .scalable import ScalableAdapter
 from .tr import TradeRepublicAdapter
 
@@ -15,6 +16,7 @@ ADAPTERS: dict[str, type[BrokerAdapter]] = {
     DkbAdapter.key: DkbAdapter,
     TradeRepublicAdapter.key: TradeRepublicAdapter,
     ScalableAdapter.key: ScalableAdapter,
+    **{a.key: a for a in SCALABLE_DEPOTS},
     ComdirectAdapter.key: ComdirectAdapter,
     DeutscheBankAdapter.key: DeutscheBankAdapter,
     **{a.key: a for a in FINTS_BANKS},

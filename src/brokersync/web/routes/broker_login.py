@@ -58,6 +58,11 @@ def broker_login_start(request: Request, ctx: Ctx, key: str, run: str = Form("")
 
 def start_login(request: Request, ctx: AppContext, key: str, run: bool):
     """Log in at the broker - only from a POST (the button, *Jetzt abrufen*, the next of *Alle abrufen*)."""
+    login = ctx.login_key(key)
+    if login != key:  # a further depot: log in as the broker it belongs to, then fetch the depot
+        if run:
+            request.session["run_queue"] = {"todo": [login], "run": [key], "login": [login]}
+        key = login
     with ctx.login_step(key) as free:
         if not free:
             return redirect(request, "/broker", tr(request, "Die Anmeldung läuft gerade schon - bitte kurz warten."),
@@ -188,8 +193,8 @@ def _next(request: Request, ctx: AppContext, key: str, dropped: bool = False, no
     queue = request.session.get("run_queue")
     if queue and key in queue["todo"]:
         queue["todo"].remove(key)
-        if dropped and key in queue["run"]:
-            queue["run"].remove(key)
+        if dropped:  # with the further depots that use this login
+            queue["run"] = [k for k in queue["run"] if ctx.login_key(k) != key]
         request.session["run_queue"] = queue
         if queue["todo"]:
             if note:  # shown on the next broker's login page

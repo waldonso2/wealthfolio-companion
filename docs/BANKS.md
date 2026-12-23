@@ -132,6 +132,7 @@ The service reads your Scalable portfolio using **Scalable's official command-li
 **Configure** under *Broker → Scalable Capital*:
 
 - **Portfolio ID:** required only if you have multiple Scalable portfolios; use the `portfolioId` in the portfolio page URL. Leave blank if you have one.
+- **Further portfolios:** enter the first portfolio's ID, save, then *Add another portfolio* (up to five). Each gets its own portfolio ID and its own cash and securities account in Wealthfolio, and syncs like a broker of its own with the same login.
 - **Accounts:** a Scalable cash account and securities account in Wealthfolio.
 
 **Login:** The page shows a link and code. Open the link, sign in to Scalable, approve the code, then click *I have confirmed*. The session refreshes on each sync and is stored encrypted in the service vault. If Scalable requires a new login, the scheduled sync sends the link and code via ntfy and waits ten minutes for approval.

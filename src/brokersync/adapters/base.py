@@ -122,6 +122,9 @@ class BrokerAdapter(ABC):
     # What the user must have read before the first login (#112, an unofficial interface): German, shown with a
     # checkbox in the broker settings; the answer is ``BrokerConfig.consented``. Empty: nothing to agree to.
     consent: ClassVar[str] = ""
+    # Key of the adapter whose login this one uses - its session in the vault, its login page (a further Scalable
+    # depot); empty: its own. See ``login_key``.
+    login_of: ClassVar[str] = ""
 
     def __init__(self, credentials: dict[str, str], session: dict | None = None):
         self.credentials = credentials
@@ -197,3 +200,9 @@ class BrokerAdapter(ABC):
 
     @abstractmethod
     def get_cash(self) -> list[CashBalance]: ...
+
+
+def login_key(adapters: dict[str, type[BrokerAdapter]], key: str) -> str:
+    """The broker whose login and session ``key`` uses (``login_of``), else ``key`` itself."""
+    adapter = adapters.get(key)
+    return (adapter.login_of if adapter else "") or key
