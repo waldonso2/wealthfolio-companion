@@ -52,7 +52,8 @@ def free_slot(ctx: AppContext, c: config_mod.Config, kind: str) -> str | None:
 def brokers_page(request: Request, ctx: Ctx):
     c = ctx.cfg()
     # The fixed brokers always; a slot bank only once it is set up (no row of empty places).
-    shown = {k: a for k, a in ctx.adapters.items() if not getattr(a, "slot_kind", None) or slot_in_use(ctx, c, k)}
+    shown = {k: a for k, a in ctx.adapters.items()
+             if not (getattr(a, "slot_kind", None) or a.login_of) or slot_in_use(ctx, c, k)}
     return ctx.render(request, "brokers.html", cfg=c, shown=shown, kinds=SLOT_KINDS,
                       full={kind: free_slot(ctx, c, kind) is None for kind in SLOT_KINDS})
 
@@ -101,7 +102,12 @@ def _broker_form(request: Request, ctx: AppContext, key: str, b: config_mod.Brok
     adapter = ctx.adapters[key]
     accounts, error = ctx.wf_accounts(ctx.cfg())
     stored = ctx.vault.broker(key).get("credentials", {})
-    response = ctx.render(request, "broker.html", key=key, adapter=adapter, b=b, accounts=accounts, wf_error=error,
+    c = ctx.cfg()
+    further = [k for k, a in ctx.adapters.items() if a.login_of == key]
+    used = [k for k in further if k in c.brokers or ctx.vault.broker(k)]
+    free = next((k for k in further if k not in used), "")
+    response = ctx.render(request, "broker.html", depots=used, new_depot=free, parent=adapter.login_of, key=key,
+                          adapter=adapter, b=b, accounts=accounts, wf_error=error,
                           stored={k: bool(v) for k, v in stored.items()}, plain=plain, errors=errors or {},
                           has_access=bool(ctx.vault.broker(key)),
                           today=inputs.today().isoformat(),
@@ -152,6 +158,7 @@ async def broker_save(request: Request, ctx: Ctx, key: str):
         errors["consent"] = tr(request, "Bitte bestätige, dass du den Hinweis zur Schnittstelle gelesen hast.")
     if creds != old and (e := ctx.reconfirm(request, str(form.get("ui_password", "")))):
         errors["ui_password"] = e  # new credentials: the UI password again after a while (#96)
+    _check_depots(request, ctx, key, b, creds, errors)
     if errors:  # checked completely before anything is saved: no half-saved form
         plain = {f.name: creds.get(f.name, "")[:inputs.MAX_TEXT] for f in adapters[key].credential_fields
                  if not f.secret}
@@ -160,12 +167,40 @@ async def broker_save(request: Request, ctx: Ctx, key: str):
     if creds != old:
         ctx.vault.set_broker_credentials(key, creds)
         ctx.event(request, "credentials", broker=key)
+        if adapter.login_of:  # no login of its own to start
+            return redirect(request, "/broker", tr(request, "Gespeichert."))
         from .broker_login import start_login  # this POST starts the login with the new credentials (#99)
 
         request.session["flash"] = {"text": tr(request, "Gespeichert. Jetzt beim Broker anmelden."), "level": "ok"}
         # The login talks to the bank for up to minutes: in the thread pool, never on the event loop.
         return await run_in_threadpool(start_login, request, ctx, key, False)
     return redirect(request, "/broker", tr(request, "Gespeichert."))
+
+
+def _check_depots(request: Request, ctx: AppContext, key: str, b: config_mod.BrokerConfig, creds: dict,
+                  errors: dict[str, str]) -> None:
+    """Depots sharing a login: each needs its own Depot-ID and its own two Wealthfolio accounts - else one
+    depot's bookings or balance would be taken for another's."""
+    login = ctx.login_key(key)
+    others = [k for k, a in ctx.adapters.items() if k != key and ctx.login_key(k) == login]
+    if not others:
+        return
+    ids = {k: ctx.vault.broker(k).get("credentials", {}).get("portfolio_id", "").strip() for k in others}
+    further = any(ids[k] for k in others if k != login)
+    pid = creds.get("portfolio_id", "").strip()
+    if not pid and (key != login or further):
+        errors["cred_portfolio_id"] = tr(request, "Bei mehreren Depots braucht jedes seine Depot-ID.")
+    elif pid and pid in ids.values():
+        errors["cred_portfolio_id"] = tr(request, "Diese Depot-ID ist schon bei einem anderen Depot eingetragen.")
+    elif key != login and not ids.get(login):
+        errors["cred_portfolio_id"] = tr(request, "Trage zuerst bei {label} die Depot-ID des ersten Depots ein.",
+                                         label=ctx.adapters[login].label)
+    c = ctx.cfg()
+    taken = {a for k in others if k in c.brokers
+             for a in (c.brokers[k].cash_account_id, c.brokers[k].portfolio_account_id) if a}
+    for name in ("cash_account_id", "portfolio_account_id"):
+        if getattr(b, name) in taken:
+            errors.setdefault(name, tr(request, "Dieses Konto gehört schon zu einem anderen Depot."))
 
 
 def _credentials(request: Request, adapter, form, old: dict, errors: dict[str, str]) -> dict:
@@ -202,8 +237,9 @@ def broker_forget(request: Request, ctx: Ctx, key: str, ui_password: str = Form(
     ctx.vault.update(lambda d: d.get("brokers", {}).pop(key, None))
 
     def off(c: config_mod.Config) -> None:
-        if key in c.brokers:
-            c.brokers[key].enabled = False
+        for k in c.brokers:
+            if k == key or ctx.login_key(k) == key:  # further depots have no login without it
+                c.brokers[k].enabled = False
 
     ctx.update(off)
     ctx.event(request, "credentials", broker=key, detail="deleted")
@@ -341,6 +377,10 @@ def broker_remove(request: Request, ctx: Ctx, key: str, name: str = Form(""), ui
         errors["name"] = tr(request, "Bitte genau „{label}“ eingeben.", label=label)
     if error := ctx.reconfirm(request, ui_password):
         errors["ui_password"] = error
+    c = ctx.cfg()
+    if any(a.login_of == key and slot_in_use(ctx, c, k) for k, a in ctx.adapters.items()):
+        return redirect(request, f"/brokers/{key}",
+                        tr(request, "Entferne zuerst die weiteren Depots, sie nutzen diese Anmeldung."), "error")
     if errors:
         response = ctx.render(request, "broker_remove.html", key=key, adapter=ctx.adapters[key], errors=errors)
         response.status_code = 422

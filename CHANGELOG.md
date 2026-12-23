@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0b19
+
+- **Several Scalable portfolios.** *Brokers → Scalable Capital → Further portfolios* adds up to five more under the same login, each with its own portfolio ID, cash and securities account, start date and review; there is one device-code login for all of them. The first portfolio then needs its portfolio ID too. Removing the first one is possible once the further ones are removed.
+
 ## 0.1.0b18
 
 - **"Fetch all" fetches every broker that has saved credentials.** "Fetch automatically" only concerns the schedule; a broker with it switched off was skipped by the button, which ended in "No broker to fetch".

@@ -1596,4 +1596,19 @@ EN: dict[str, str] = {
     "Noch kein Durchlauf.": "No pass yet.",
     "Verrechnungskonto in Wealthfolios Ausgaben-Tracker: Dienst Ausgaben-Tracker":
         "Cash account in Wealthfolio's spending tracker: service Spending tracker",
+    "Entferne zuerst die weiteren Depots, sie nutzen diese Anmeldung.":
+        "Remove the further portfolios first, they use this login.",
+    "Weitere Depots": "Further portfolios",
+    "Weiteres Depot hinzufügen": "Add another portfolio",
+    "Weiteres Depot: nutzt die Anmeldung von": "Further portfolio: uses the login of",
+    "Mehrere Depots unter derselben Anmeldung: jedes mit eigener Depot-ID und eigenen Wealthfolio-Konten. "
+    "Trage dafür oben auch die Depot-ID des ersten Depots ein.":
+        "Several portfolios under one login: each with its own portfolio ID and its own Wealthfolio accounts. "
+        "Enter the first portfolio's ID above too.",
+    "Bei mehreren Depots braucht jedes seine Depot-ID.": "With several portfolios, each needs its portfolio ID.",
+    "Diese Depot-ID ist schon bei einem anderen Depot eingetragen.":
+        "This portfolio ID is already entered for another portfolio.",
+    "Trage zuerst bei {label} die Depot-ID des ersten Depots ein.":
+        "First enter the first portfolio's ID under {label}.",
+    "Dieses Konto gehört schon zu einem anderen Depot.": "This account already belongs to another portfolio.",
 }

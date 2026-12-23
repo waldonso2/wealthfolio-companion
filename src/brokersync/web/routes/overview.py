@@ -136,7 +136,7 @@ def run_now(request: Request, ctx: Ctx, broker: str = Form("")):
     if not keys:
         return redirect(request, "/broker", tr(request, "Kein Broker zum Abrufen: Es sind noch keine Zugangsdaten "
                                                         "gespeichert."), "warn")
-    login = [k for k in keys if ctx.needs_login(k, c)]
+    login = list(dict.fromkeys(ctx.login_key(k) for k in keys if ctx.needs_login(k, c)))
     if login:
         request.session["run_queue"] = {"todo": login, "run": keys, "login": list(login)}
         from .broker_login import start_login

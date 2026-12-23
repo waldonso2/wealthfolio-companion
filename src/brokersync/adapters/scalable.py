@@ -704,3 +704,22 @@ class ScalableAdapter(BrokerAdapter):
             log.warning("scalable: no cash_balance in sc broker cash-breakdown: %s", json.dumps(shape(data)))
             raise AdapterError("Scalable hat keinen Kontostand geliefert.")
         return [CashBalance("EUR", amount)]
+
+
+class ScalableDepot(ScalableAdapter):
+    """A further depot of the same Scalable login: its own Depot-ID, Verrechnungs- and Depotkonto, its own sync
+    state (key ``scalable-<n>``), but the session of ``scalable``."""
+
+    login_of = ScalableAdapter.key
+    credential_fields: ClassVar[list[CredentialField]] = [
+        CredentialField("portfolio_id", "Depot-ID",
+                        help="Die portfolioId dieses Depots aus der Adresse der Depot-Seite im Browser."),
+    ]
+
+
+# Fixed slots, so a key never changes (never remove one that may be in use): Scalable allows several own and
+# children's depots under one login.
+DEPOTS: list[type[ScalableDepot]] = [
+    type(f"ScalableDepot{n}", (ScalableDepot,), {"key": f"scalable-{n}", "label": f"Scalable Capital (Depot {n})"})
+    for n in range(2, 7)
+]

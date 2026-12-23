@@ -47,7 +47,7 @@ from . import history as history_mod
 from . import logos as logos_mod
 from . import repair as repair_mod
 from .adapters import ADAPTERS, AdapterError, AuthRequired, BrokerAdapter, apply_labels
-from .adapters.base import RateLimited, safety_state
+from .adapters.base import RateLimited, login_key, safety_state
 from .adapters.fints import NO_TAN_DAYS
 from .dedup import ExistingIndex
 from .history import BERLIN, opening_id
@@ -227,11 +227,9 @@ class Syncer:
             keys = [key for key, bcfg in cfg.brokers.items()
                     if key in self.adapters and (not only or key in only) and (bcfg.enabled or (only and key in only))
                     and cfg.service("sync")]
-            results = []
+            results: list[BrokerResult] = []
             try:
-                for n, key in enumerate(keys, 1):
-                    self._progress = {"broker": key, "label": self.adapters[key].label, "n": n, "m": len(keys)}
-                    results.append(self._run_broker(cfg, key))
+                self._run_brokers(cfg, keys, results)
                 self._progress = {}
                 if cfg.service("isin"):
                     self._complete_isins(cfg)  # before the logos: they look the ISIN up there first
@@ -244,6 +242,27 @@ class Syncer:
                 self.state.delete_meta(meta_keys.PROGRESS())
                 self.state.prune_events()
             return results
+
+    def _run_brokers(self, cfg: config_mod.Config, keys: list[str], results: list[BrokerResult]) -> None:
+        """One broker after the other. Brokers sharing a login (further depots): once it needs the user or is rate
+        limited, the others aren't tried (no second notification or wait), and the safe mode ends the session
+        only after the last of them."""
+        logins = [login_key(self.adapters, k) for k in keys]
+        stopped: dict[str, str] = {}
+        for n, (key, login) in enumerate(zip(keys, logins, strict=True), 1):
+            label = self.adapters[key].label
+            self._progress = {"broker": key, "label": label, "n": n, "m": len(keys)}
+            if login in stopped:
+                results.append(BrokerResult(key, "skipped", messages=[f"{label}: {stopped[login]}"]))
+            else:
+                result = self._run_broker(cfg, key)
+                results.append(result)
+                if result.status in ("needs_auth", "limited"):
+                    stopped[login] = " ".join(result.messages)
+            # Safe mode (#85): the login ends with the run, whatever happened - the next one needs the user. Also
+            # when it was switched on while this run went on: its session must not outlive the switch.
+            if login not in logins[n:] and (cfg.safe_mode or self._safe_now()):
+                self.end_sessions([login])
 
     def _phase(self, phase: str) -> None:
         """Where the run is, for the overview (#104): login, fetch, book, check or approval (waiting for the app)."""
@@ -501,8 +520,9 @@ class Syncer:
         except AuthRequired as e:
             result.status = "needs_auth"
             result.messages.append(str(e))
-            notifier.send(f"{label}: Anmeldung nötig", f"{e} Öffne die Seite, um dich anzumelden.",
-                          link=self.link(cfg, f"/brokers/{key}/login"), priority="high", tags="key")
+            page = self.link(cfg, f"/brokers/{login_key(self.adapters, key)}/login")
+            notifier.send(f"{label}: Anmeldung nötig", f"{e} Öffne die Seite, um dich anzumelden.", link=page,
+                          priority="high", tags="key")
         except (AdapterError, WealthfolioError) as e:
             result.status = "error"
             result.messages.append(str(e))
@@ -514,10 +534,6 @@ class Syncer:
             result.messages.append(f"Unexpected error: {e}")
             notifier.send(f"{label}: Abruf fehlgeschlagen", f"Unerwarteter Fehler: {e}", link=self.link(cfg, "/broker"),
                           priority="high", tags="warning")
-        if cfg.safe_mode or self._safe_now():
-            # Safe mode (#85): the login ends with the run, whatever happened - the next one needs the user.
-            # Also when it was switched on while this run went on: its session must not outlive the switch.
-            self.end_sessions([key])
         if result.status == "ok" and result.failed:
             result.status = "error"
             notifier.send(f"{label}: {result.failed} Buchungen nicht übernommen", "\n".join(result.messages[:5]),
@@ -575,7 +591,8 @@ class Syncer:
         credentials = dict(stored.get("credentials", {}))
         if self._pins.get(key):
             credentials["pin"] = self._pins[key]  # typed at the login, not stored (#85)
-        adapter = adapter_cls(credentials, stored.get("session"))
+        session = secrets.get("brokers", {}).get(login_key(self.adapters, key), {}).get("session")
+        adapter = adapter_cls(credentials, session)
         label = adapter_cls.label
 
         def user_action(message: str) -> None:
@@ -631,7 +648,7 @@ class Syncer:
             try:
                 adapter.close()
             finally:
-                self.vault.store_session(key, adapter)
+                self.vault.store_session(login_key(self.adapters, key), adapter)
 
     def _prepare(self, run: RunContext) -> None:
         """What is new, unknown events reported, accounts, mappings, patterns, savings transfer pairs."""
