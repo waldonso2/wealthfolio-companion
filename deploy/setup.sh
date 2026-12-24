@@ -59,6 +59,8 @@ install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "$BASE/data"
 chown -R "$USER_NAME:$USER_NAME" "$BASE/data"
 
 ETC=/etc/wealthfolio-companion
+# The console shows the address of the UI; agetty fills in the current IPv4 for \4.
+mkdir -p /etc/issue.d && printf '%s\n' 'Wealthfolio Companion: https://\4:8443' >/etc/issue.d/wealthfolio-companion.issue
 install -d -m 700 "$ETC" "$ETC/tls"
 
 new_key() {
