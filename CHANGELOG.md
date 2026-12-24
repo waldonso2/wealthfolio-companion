@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0b20
+
+- **Proxmox install engine updated** (community-scripts/core `079776e`, reviewed). The installer now asks once to confirm that the script comes from a repository other than community-scripts; answer *Continue*. Proxmox VE 9.3 is supported.
+- **The address is easy to find:** a new installation writes the UI's URL with IP and port into the container's notes, and the container's console shows it above the login.
+- **Dependencies:** fastapi 0.162.7, anyio 4.16.0, python-multipart 0.0.33, annotated-doc 0.0.6, a newer Python base image; test tools and GitHub Actions updated.
+- **iShares:** new funds in the shipped product list.
+
 ## 0.1.0b19
 
 - **Several Scalable portfolios.** *Brokers → Scalable Capital → Further portfolios* adds up to five more under the same login, each with its own portfolio ID, cash and securities account, start date and review; there is one device-code login for all of them. The first portfolio then needs its portfolio ID too. Removing the first one is possible once the further ones are removed.

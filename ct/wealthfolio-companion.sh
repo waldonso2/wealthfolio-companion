@@ -11,7 +11,7 @@
 # core's moving main branch, and set every run (the `update` command keeps the URL of
 # the run that wrote it). .github/workflows/core-watch.yml reports newer commits.
 export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-https://raw.githubusercontent.com/waldonso2/wealthfolio-companion/main}"
-export COMMUNITY_SCRIPTS_CORE_URL="https://raw.githubusercontent.com/community-scripts/core/5514fdfd6c3fe5fb74d91a42863c807a99c617a5"
+export COMMUNITY_SCRIPTS_CORE_URL="https://raw.githubusercontent.com/community-scripts/core/079776e8192b01544181d2673f008746c26c68bb"
 source <(curl -fsSL "$COMMUNITY_SCRIPTS_CORE_URL/core/build.func")
 # Copyright (c) 2026 waldonso2
 # License: MIT | https://github.com/waldonso2/wealthfolio-companion/raw/main/LICENSE
@@ -159,6 +159,12 @@ function update_script() {
 start
 build_container
 description
+# The container's notes and the message below name the address with IP and port.
+HOST="$IP"
+[[ "$HOST" == *:* ]] && HOST="[$HOST]"  # an IPv6 address goes in brackets in a URL
+pct set "$CTID" -description "# Wealthfolio Companion
+
+<https://${HOST}:8443> (IP ${IP}, port 8443)" </dev/null || msg_warn "The container's notes could not be set."
 
 msg_ok "Completed successfully!\n"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
@@ -168,7 +174,5 @@ echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 # (EXIT_STDIN); a missing code must never fail the finished install - the line below says how to get it.
 SETUP_CODE="$( (pct exec "$CTID" -- /usr/local/bin/companion-cli setup-code </dev/null 2>/dev/null || true) | sed -n 's/^Setup code.*: //p')"
 echo -e "${INFO}${YW}Open the web UI and choose its password (the certificate comes from the container's own CA: confirm the browser warning once, or import /ca.crt):${CL}"
-HOST="$IP"
-[[ "$HOST" == *:* ]] && HOST="[$HOST]"  # an IPv6 address goes in brackets in a URL
 echo -e "${GATEWAY}${BGN}https://${HOST}:8443/setup-password?code=${SETUP_CODE}${CL}"
 echo -e "${INFO}${YW}Setup code: ${SETUP_CODE:-run companion-cli setup-code in the container} (valid 24 h)${CL}"

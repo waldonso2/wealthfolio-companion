@@ -120,6 +120,13 @@ def test_core_pin_is_the_one_the_watch_workflow_compares():
     assert len(pin) == 40
 
 
+def test_the_address_shows_in_the_container_notes_and_on_its_console():
+    ct = (ROOT / "ct" / f"{SLUG}.sh").read_text()
+    assert 'pct set "$CTID" -description' in ct and "port 8443" in ct
+    setup = (ROOT / "deploy" / "setup.sh").read_text()
+    assert r"https://\4:8443" in setup and "/etc/issue.d/" in setup
+
+
 def test_backups_are_never_readable_by_others():
     for path in (ROOT / "ct" / f"{SLUG}.sh", ROOT / "deploy" / "setup.sh"):
         for line in path.read_text().splitlines():
@@ -208,7 +215,8 @@ def test_the_container_and_its_files_stay_least_privileged():
     for var in ('var_unprivileged="${var_unprivileged:-1}"', 'var_fuse="${var_fuse:-no}"', 'var_tun="${var_tun:-no}"',
                 'var_gpu="${var_gpu:-no}"', 'var_nesting="${var_nesting:-1}"'):
         assert var in ct, var
-    assert not re.search(r"\bmp[0-9]+=|var_mount_fs=|pct set", ct)
+    # pct set only for the notes: never a device, mount or feature.
+    assert not re.search(r'\bmp[0-9]+=|var_mount_fs=|pct set (?!"\$CTID" -description )', ct)
     setup = (ROOT / "deploy" / "setup.sh").read_text()
     assert 'useradd --system --home-dir "$BASE" --shell /usr/sbin/nologin "$USER_NAME"' in setup
     assert 'install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "$BASE/data"' in setup

@@ -84,6 +84,8 @@ The recommended way: a native LXC container built with the community-scripts eng
 
    This one script comes from the repository's `main` branch over HTTPS; everything it installs is a release whose build provenance and checksums are verified first, and later updates never fetch a script from a branch again. To check the installer itself against a release first, see [Release verification](docs/OPERATIONS.md#security).
 
+   The install engine first says that the script is not from an official community-scripts repository; this is expected, choose *Continue*.
+
 3. Choose *Default Settings* (1 CPU, 512 MB RAM, 2 GB disk, Debian 13, unprivileged).
 4. When it finishes, it prints the address of the UI (for example `https://192.168.1.51:8443`) and the setup code. Open the address and go on with [First setup](#first-setup).
 
