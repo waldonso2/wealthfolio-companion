@@ -293,6 +293,7 @@ class FintsAdapter(BrokerAdapter):
         try:
             return self._client.get_information() or {}
         except Exception:
+            log.debug("bank parameters not readable", exc_info=True)
             return {}
 
     def _log_capabilities(self) -> None:
@@ -471,6 +472,7 @@ class FintsAdapter(BrokerAdapter):
             if not self._client.bpd.find_segment_first("HIWDUS"):
                 return []
         except Exception:
+            log.warning("depot transactions skipped: the bank parameters are not readable", exc_info=True)
             return []
         from . import mt536
 

@@ -28,6 +28,7 @@ the standard codes above), so a bank's format can be checked from the log.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from ..model import SAVINGS, Kind, Transaction
 from .mt535 import clauses
 
 BERLIN = ZoneInfo("Europe/Berlin")
+log = logging.getLogger(__name__)
 # The giro booking that settles a trade comes 1 day before to 6 days after the trade day; a trade without one
 # waits this long (it may not be booked yet), then counts on its posted amount.
 SETTLEMENT_DAYS = (-1, 6)
@@ -111,6 +113,7 @@ def needs_tan(client) -> bool:
     try:
         return bool(client._need_twostep_tan_for_segment(hkwdu()))
     except Exception:
+        log.warning("whether HKWDU needs a TAN is not readable, asking without", exc_info=True)
         return False
 
 

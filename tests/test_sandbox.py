@@ -1,5 +1,6 @@
 """Scalable's ``sc`` runs apart from the service's data and key (#93)."""
 
+import ctypes
 import subprocess
 
 import pytest
@@ -41,3 +42,7 @@ def test_sc_gets_no_key_and_no_service_settings(tmp_path, monkeypatch):
     env = cli._env()
     assert "CREDENTIALS_DIRECTORY" not in env and not [k for k in env if k.startswith("COMPANION")]
     assert env["LANG"] == "de_DE.UTF-8" and env["HOME"] == str(cli.home) and env["TMPDIR"] == str(cli.home)
+
+
+def test_the_rule_structure_has_the_kernels_packed_size():
+    assert ctypes.sizeof(sandbox._PathBeneath) == 12
