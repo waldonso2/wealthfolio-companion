@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0b21
+
+- **Failures that were silent are now in the log:** unreadable FinTS bank parameters, a skipped depot-transaction fetch, an unreadable TAN requirement and an X-Ray addon entry that could not be deleted. What the service does is unchanged.
+- **Ready for newer Python:** the sandbox declares its structure layout (deprecation warning on Python 3.14).
+
 ## 0.1.0b20
 
 - **Proxmox install engine updated** (community-scripts/core `079776e`, reviewed). The installer now asks once to confirm that the script comes from a repository other than community-scripts; answer *Continue*. Proxmox VE 9.3 is supported.

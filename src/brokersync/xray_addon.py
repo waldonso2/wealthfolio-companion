@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -25,6 +26,8 @@ from .lookthrough import Depot
 from .redact import redact
 from .state import State
 from .wealthfolio import StorageUnsupported, WealthfolioClient
+
+log = logging.getLogger(__name__)
 
 ADDON_ID = "broker-sync-xray"
 SCHEMA = 1
@@ -195,6 +198,7 @@ def _delete(state: State, wf: WealthfolioClient, keys: list[str], result: Result
         except StorageUnsupported:
             raise
         except Exception:
+            log.warning("X-Ray addon entry not deleted, tried again next time", exc_info=True)
             failed.append(key)
     if failed:
         state.set_meta(meta_keys.XRAY_ADDON_STALE(), json.dumps(failed))

@@ -31,6 +31,7 @@ READ = EXECUTE | READ_FILE | READ_DIR
 
 
 class _PathBeneath(ctypes.Structure):
+    _layout_ = "ms"  # what _pack_ implies; Python 3.19 wants it said (the kernel struct is packed, 12 bytes)
     _pack_ = 1
     _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
 
