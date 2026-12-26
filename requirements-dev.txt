@@ -605,6 +605,7 @@ cryptography==50.0.2 \
     --hash=sha256:fdd28f912fccfec1846a94e2e1e8f9b0012f557f0c46fe4f3eb0d7a87afcf90b
     # via
     #   rfc3161-client
+    #   securesystemslib
     #   sigstore
 cyclonedx-bom==7.6.0 \
     --hash=sha256:4db70eb524e859317c645bbe927347e18bdd3cfa31906b1e482b4b936f8c36ef \
@@ -1504,7 +1505,6 @@ requests==2.34.2 \
     # via
     #   cachecontrol
     #   pip-audit
-    #   sigstore
 respx==0.23.1 \
     --hash=sha256:242dcc6ce6b5b9bf621f5870c82a63997e8e82bc7c947f9ffe272b8f3dd5a780 \
     --hash=sha256:b18004b029935384bccfa6d7d9d74b4ec9af73a081cc28600fffc0447f4b8c1a
@@ -1698,13 +1698,15 @@ ruff==0.17.6 \
     --hash=sha256:fb589e032806bb942e4fb526f30b80a1a64112147ed9f1d38cc3de2e255b6f45 \
     --hash=sha256:fd661702202a89c00a4c9d0339008805fa5876bfa1c57e165495c2e62230dfbf
     # via -r requirements-dev.in
-securesystemslib==1.6.0 \
+securesystemslib[crypto]==1.6.0 \
     --hash=sha256:1c1aa00f058f4851f038d409c8ca4a727db854a91f07ec3a0fa047bb93e43e0e \
     --hash=sha256:b16e07c32bb41174c2ee2fb18f478ebe0d52e0e7c1fb085ce89c990452a35977
-    # via tuf
-sigstore==4.5.1 \
-    --hash=sha256:02e000197b34980f1d382741d6f83c2fecbcef7debf7304f36a5253f3c892cd9 \
-    --hash=sha256:14accda8a7d4ef47cb25b4903829fb10f011048c261a5937724a43d073c4f34d
+    # via
+    #   sigstore
+    #   tuf
+sigstore==4.6.0 \
+    --hash=sha256:dc9a7bd0e35ee381a6f70281f520f858d12b34a997c023f7dec835c0095a5067 \
+    --hash=sha256:df10bc2b87b821df0922405377305b875894e6ce6007175b3eddb3bcc9b23cfa
     # via -r requirements-verify.in
 sigstore-models==0.0.6 \
     --hash=sha256:5201a68f4d7d0f8bec1e2f4378eb646b084c52609a4e31db8c385095fff68b2e \
@@ -1832,6 +1834,7 @@ urllib3==2.8.0 \
     # via
     #   id
     #   requests
+    #   sigstore
     #   tuf
 webcolors==25.10.0 \
     --hash=sha256:032c727334856fc0b968f63daa252a1ac93d33db2f5267756623c210e57a4f1d \
