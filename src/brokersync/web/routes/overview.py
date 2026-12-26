@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from ... import __version__, container, crypto, meta_keys, redact, retired, swap, updates
+from ... import __version__, container, crypto, meta_keys, redact, swap, updates
 from ... import config as config_mod
 from ...history import COMPLETION_KINDS
 from ...sync import AlreadyRunning, is_running
@@ -46,7 +46,7 @@ def dashboard(request: Request, ctx: Ctx):
                       job=ctx.job if ctx.running.is_set() else N_("Abruf"), progress=progress,
                       refresh=busy and not request.query_params.get("still"),
                       next_run=_next_timer_run(), runs=ctx.state.runs(limit=20),
-                      retired_notices=retired.notices(ctx.state), safe_mode=c.safe_mode,
+                      safe_mode=c.safe_mode,
                       update=updates.available(ctx.state, __version__), releases=updates.RELEASES,
                       container=container.active(),
                       checklist=_checklist(ctx, c, secrets_, brokers), sync_off=not c.service("sync"))
@@ -105,12 +105,6 @@ def _brokers(ctx: AppContext, c: config_mod.Config, secrets_: dict) -> list[dict
             "reasons": reasons,
         })
     return brokers
-
-
-@router.post("/retired/dismiss")
-def retired_dismiss(request: Request, ctx: Ctx, broker: str = Form(...)):
-    retired.dismiss(ctx.state, broker)
-    return redirect(request, "/broker")
 
 
 @router.post("/run")

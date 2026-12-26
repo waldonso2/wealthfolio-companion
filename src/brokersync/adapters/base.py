@@ -109,10 +109,6 @@ class BrokerAdapter(ABC):
     # True if the adapter books only a depot by default but can book the whole giro account too: the sync passes
     # ``BrokerConfig.spending`` on as ``full_giro`` (comdirect). Switching it starts the broker over (reset.py).
     giro_with_spending: ClassVar[bool] = False
-    # True if a later version of the adapter reads the tax of dividends it booked without one before
-    # (comdirect, wealthfolio-importer-addon#52): once, the sync reads from the start date again and puts
-    # the tax on its own dividends (``Syncer._backfill_own_tax``).
-    own_tax_backfill: ClassVar[bool] = False
     # A file the user exports from the broker and uploads (broker settings), for what the interface
     # doesn't deliver (the Deutsche Bank's depot transactions): what to call it, empty if there is none.
     statement_label: ClassVar[str] = ""

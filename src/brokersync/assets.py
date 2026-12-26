@@ -92,11 +92,6 @@ AMOUNT_TOLERANCE = Decimal("0.01")
 PDF_REF = re.compile(r"\[PDF [^\]]+\]")
 
 
-def clean_isin(isin: str) -> str:
-    """The ISIN of a key holdings read before 0.9.9 stored as "<ISIN>|/DE/<WKN>"."""
-    return isin.split("|")[0].strip()
-
-
 def valid_isin(code: str) -> bool:
     """ISO 6166 check digit (Luhn over the letters as numbers) - so a random 12-character word isn't one."""
     digits = "".join(str(int(c, 36)) for c in code[:-1])
@@ -169,8 +164,7 @@ def _store_unique(state: State, broker: str, known: dict, found: dict[str, dict[
 def _learn_by_time(state: State, broker: str, known: dict, wanted: set[str], trades: list) -> int:
     """Pass after pass: an ISIN that names exactly one asset not taken yet; what is learned leaves ``wanted``
     and narrows the next pass."""
-    # An asset stored for the same ISIN under another spelling (python-fints' "<ISIN>|/DE/<WKN>") isn't taken.
-    taken = {e["asset_id"] for i, e in known.items() if clean_isin(i) not in wanted}
+    taken = {e["asset_id"] for i, e in known.items() if i not in wanted}
     learned = 0
     while True:
         found: dict[str, dict[str, dict]] = {}  # ISIN -> asset id -> entry
@@ -228,7 +222,7 @@ def _trades_by_time(activities: list[dict]) -> list[tuple[dict, set[str]]]:
 
 def _explain(broker: str, wanted: set[str], trades: list, known: dict, exact: dict) -> None:
     """Why an ISIN's asset couldn't be learned - asset ids and ISINs only, to find the cause from the log."""
-    owner = {e["asset_id"]: i for i, e in known.items() if clean_isin(i) not in wanted}
+    owner = {e["asset_id"]: i for i, e in known.items() if i not in wanted}
     for isin in sorted(wanted):
         if isin in exact:
             reason = f"die Abrechnungen nennen mehrere Wertpapiere ({', '.join(sorted(exact[isin]))})"
@@ -278,9 +272,8 @@ def complete_isins(state: State, wf: WealthfolioClient, learned: dict[str, str])
 
 
 def completed(state: State) -> dict[str, dict]:
-    """Asset id -> {isin, at} of every ISIN ``complete_isins`` set; ``at`` empty for one set before 0.47.0
-    (stored as the bare ISIN then)."""
+    """Asset id -> {isin, at} of every ISIN ``complete_isins`` set."""
     out = {}
     for asset_id, value in state.metas(meta_keys.ISIN).items():
-        out[asset_id] = json.loads(value) if value.startswith("{") else {"isin": value, "at": ""}
+        out[asset_id] = json.loads(value)
     return out

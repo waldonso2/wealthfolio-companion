@@ -2,17 +2,6 @@
 {% block head %}{% if refresh %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
 {% block content %}
 {% set LIGHT = {"green": _("alles in Ordnung"), "yellow": _("bitte ansehen"), "red": _("Handlungsbedarf"), "grey": _("noch kein Abruf")} %}
-{% for n in retired_notices %}
-<div class="card">
-  <h2>{{ _("{label} entfernt", label=n.label) }}</h2>
-  <p>{{ _("Den Test-Broker „{label}“ gibt es nicht mehr. Seine {n} Buchungen in Wealthfolio bleiben, bis du sie löschst – Suchbegriff <code>{search}</code> im Kommentar.", label=n.label, n=n.activities, search=n.search) }}</p>
-  <form method="post" action="/retired/dismiss" class="actions">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="broker" value="{{ n.key }}">
-    <button class="secondary">{{ _("Ausblenden") }}</button>
-  </form>
-</div>
-{% endfor %}
 {% if update %}
 <div class="card" role="status">
   <h2>{{ _("Update verfügbar: Version {new}", new=update) }}</h2>

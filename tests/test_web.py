@@ -185,55 +185,6 @@ def test_version_is_shown_in_the_header(tmp_path):
         assert f'<span class="version">v{brokersync.__version__}</span>' in client.get(path).text
 
 
-def test_an_installation_with_the_old_dummy_broker_is_cleaned_up(tmp_path):
-    from brokersync.state import State
-
-    # What 0.3.6 left behind: the dummy next to a real broker, which stays untouched.
-    cfg = config_mod.Config()
-    cfg.brokers["dummy"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
-                                                   portfolio_account_id="acc-depot")
-    cfg.brokers["fake"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
-                                                  portfolio_account_id="acc-depot")
-    config_mod.save(tmp_path, cfg)
-    vault = Vault(tmp_path)
-    vault.set_broker_credentials("dummy", {"username": "x"})
-    vault.set_broker_session("dummy", {"confirmed": True})
-    vault.set_broker_credentials("fake", {"username": "max"})
-    old = State(tmp_path)
-    old.mark("dummy", "TEST-20261009-1", "imported", ["a1"])
-    old.mark("dummy", "TEST-20261009-2", "imported", ["a2", "a3", "a4"])
-    old.mark("dummy", "dummy-0003", "existing", ["csv-1"])
-    old.finish_run(old.start_run("dummy"), "ok", created=2)
-    old.add_unknown("dummy", "TEST-20261009-4", "DUMMY_SPECIAL_EVENT", "2026-10-09T12:00:00+00:00", {})
-    old.set_reconcile("dummy", [{"name": "Cash EUR", "broker": "1", "wealthfolio": "2"}])
-    old.set_balances("dummy", [("EUR", "502.68")])
-    old.set_flag("assets-learned:dummy")
-    old.mark("fake", "f-1", "imported", ["b1"])
-    old.finish_run(old.start_run("fake"), "ok", created=1)
-
-    client, _, _ = make(tmp_path)
-    assert "dummy" not in config_mod.load(tmp_path).brokers and "fake" in config_mod.load(tmp_path).brokers
-    assert vault.broker("dummy") == {} and vault.broker("fake")["credentials"] == {"username": "max"}
-    state = State(tmp_path)
-    assert state.known("dummy") == set() and state.runs("dummy") == [] and state.unknown_events() == []
-    assert state.reconcile("dummy") is None and state.balances("dummy") == []
-    assert not state.flag("assets-learned:dummy")
-    assert state.known("fake") == {"f-1"} and len(state.runs("fake")) == 1
-
-    first_password(client)
-    page = client.get("/broker").text
-    # Its activities stay in Wealthfolio: shown once, with the count and how to find them.
-    assert "Dummy (Test) entfernt" in page and "4 Buchungen" in page and "[SYNC dummy:" in page
-    assert "/brokers/dummy" not in page
-    r = client.post("/retired/dismiss", data={"csrf": csrf(client, "/"), "broker": "dummy"})
-    assert "Dummy (Test) entfernt" not in r.text
-    # A restart finds nothing left to clean up and doesn't show it again.
-    client, _, _ = make(tmp_path)
-    client.post("/login", data={"password": "Kiefer-Ozelot-9182"})
-    assert "Dummy (Test) entfernt" not in client.get("/broker").text
-    assert "Unbekannter Broker" in client.get("/brokers/dummy").text
-
-
 def test_refetch_button(tmp_path):
     from brokersync.state import State
     from brokersync.sync import refetch_flag
@@ -482,32 +433,3 @@ def test_first_page_has_a_language_switch_and_service_pages_a_way_back(tmp_path)
     r = client.post("/setup-language", data={"csrf": csrf(client, "/"), "language": "de"}, follow_redirects=False)
     assert r.headers["location"] == "/login" and config_mod.load(tmp_path).ui_language == "en"
     assert 'href="/">← Services</a>' in client.get("/services/logos").text
-
-
-def test_an_installation_with_the_removed_n26_broker_is_cleaned_up(tmp_path):
-    from brokersync.state import State
-
-    # What 0.1.0b15 and earlier left behind: N26 over its app's interface (switched off by N26), next to a real broker.
-    cfg = config_mod.Config()
-    cfg.brokers["n26"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
-                                                 portfolio_account_id="acc-depot")
-    cfg.brokers["fake"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
-                                                  portfolio_account_id="acc-depot")
-    config_mod.save(tmp_path, cfg)
-    vault = Vault(tmp_path)
-    vault.set_broker_credentials("n26", {"username": "max@example.invalid", "password": "geheim-123"})
-    vault.set_broker_session("n26", {"access_token": "t", "device_token": "d"})
-    vault.set_broker_credentials("fake", {"username": "max"})
-    old = State(tmp_path)
-    old.mark("n26", "n26-1", "imported", ["a1", "a2"])
-    old.finish_run(old.start_run("n26"), "limited", created=0)
-    old.mark("fake", "f-1", "imported", ["b1"])
-
-    client, _, _ = make(tmp_path)
-    assert "n26" not in config_mod.load(tmp_path).brokers and "fake" in config_mod.load(tmp_path).brokers
-    assert vault.broker("n26") == {} and vault.broker("fake")["credentials"] == {"username": "max"}  # login data gone
-    state = State(tmp_path)
-    assert state.known("n26") == set() and state.runs("n26") == [] and state.known("fake") == {"f-1"}
-    first_password(client)
-    page = client.get("/broker").text
-    assert "N26 (App-Schnittstelle) entfernt" in page and "2 Buchungen" in page and "[SYNC n26:" in page

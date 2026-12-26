@@ -133,8 +133,7 @@ def main(args) -> int:
     except crypto.KeyMissing as e:
         log.error("%s", e)
         return 2
-    for line in migrate(d):
-        log.info("migrate: %s", line)
+    migrate(d)
     if not crypto.is_locked(d) and not Vault(d).load().get("ui_password_hash"):
         class Code:
             cmd = "setup-code"

@@ -20,8 +20,7 @@ CSV/PDF imports book the same way:
 - Cash activities (deposits, transfers, fees, ...) carry no asset, like the
   addon's imports (Wealthfolio's import drops its ``$CASH-<ccy>`` placeholder).
   Created with an asset, a TRANSFER_IN/TRANSFER_OUT is a *securities* transfer
-  of that asset and moves no money; ``brokersync.repair`` fixes the ones
-  versions before 0.3.6 created that way.
+  of that asset and moves no money.
 """
 
 from __future__ import annotations
@@ -59,32 +58,6 @@ class SecurityMapping:
     exchange_mic: str | None = None
     name: str | None = None
     asset_id: str | None = None  # an existing Wealthfolio asset (``brokersync.assets``)
-
-
-@dataclass(frozen=True)
-class TransferPattern:
-    label: str
-    iban: str = ""
-    keyword: str = ""
-    destination_account_id: str = ""
-
-    @classmethod
-    def from_config(cls, d: dict) -> TransferPattern:
-        return cls(d.get("label", ""), (d.get("iban") or "").replace(" ", "").upper(), d.get("keyword") or "",
-                   d.get("destinationAccountId") or "")
-
-
-def match_pattern(tx: Transaction, patterns: list[TransferPattern]) -> TransferPattern | None:
-    """Same order as the addon's matchPattern: IBAN exact, IBAN in the text, keyword in the text."""
-    text = f"{tx.counterparty} {tx.text}".upper()
-    iban = tx.counterparty_iban.replace(" ", "").upper()
-    for test in (lambda p: p.iban and p.iban == iban,
-                 lambda p: p.iban and p.iban in text.replace(" ", ""),
-                 lambda p: p.keyword and p.keyword.upper() in text):
-        for p in patterns:
-            if test(p):
-                return p
-    return None
 
 
 def is_cash_symbol(symbol: str | None) -> bool:
@@ -175,7 +148,6 @@ def to_activities(
     broker: str,
     accounts: Accounts,
     mappings: dict[str, SecurityMapping] | None = None,
-    patterns: list[TransferPattern] | None = None,
 ) -> list[dict]:
     """Wealthfolio ``NewActivity`` payloads for one transaction, in booking order."""
     if tx.kind == Kind.UNKNOWN:
@@ -183,15 +155,14 @@ def to_activities(
     if tx.kind == Kind.SECURITIES_CASH:
         raise MappingError("The cash side of a securities transaction is booked by the securities side.")
     _check_amounts(tx)
-    return _Booking(tx, broker, accounts, mappings or {}, patterns or []).activities()
+    return _Booking(tx, broker, accounts, mappings or {}).activities()
 
 
 class _Booking:
     """The activities of one transaction (``to_activities``), one method per kind of booking."""
 
-    def __init__(self, tx: Transaction, broker: str, accounts: Accounts, mappings: dict[str, SecurityMapping],
-                 patterns: list[TransferPattern]):
-        self.tx, self.broker, self.accounts, self.mappings, self.patterns = tx, broker, accounts, mappings, patterns
+    def __init__(self, tx: Transaction, broker: str, accounts: Accounts, mappings: dict[str, SecurityMapping]):
+        self.tx, self.broker, self.accounts, self.mappings = tx, broker, accounts, mappings
         self.ref = tx_ref(broker, tx)
         self.gid = group_id(broker, tx)
         self.tax_field = fmt(tx.tax) if tx.tax > 0 else None
@@ -283,19 +254,9 @@ class _Booking:
                 self.cash(target, "TRANSFER_IN", 0, tx.net, f"<- {names[source]}: {what}{ref}", source_group=gid)]
 
     def withdrawal(self) -> list[dict]:
-        tx, ref, gid = self.tx, self.ref, self.gid
-        # Only outbound money checks the transfer patterns (addon rule): an inbound transfer is always a deposit.
-        p = match_pattern(tx, self.patterns)
-        if not p:
-            return [self.cash(self.own, "WITHDRAWAL", 0, tx.net,
-                              f"{tx.label or 'Withdrawal'}{_name(tx)}{_text(tx)}{ref}")]
-        what = tx.text or tx.label or "Transfer"
-        out = [self.cash(self.own, "TRANSFER_OUT", 0, tx.net, f"-> {p.label}: {what}{_name(tx, ' (')}{ref}",
-                         source_group=gid if p.destination_account_id else None)]
-        if p.destination_account_id:
-            out.append(self.cash(p.destination_account_id, "TRANSFER_IN", 0, tx.net,
-                                 f"<- {self.broker.upper()}: {what}{ref}", source_group=gid))
-        return out
+        tx = self.tx
+        return [self.cash(self.own, "WITHDRAWAL", 0, tx.net,
+                          f"{tx.label or 'Withdrawal'}{_name(tx)}{_text(tx)}{self.ref}")]
 
     def interest(self) -> list[dict]:
         tx, ref, refund = self.tx, self.ref, self.refund

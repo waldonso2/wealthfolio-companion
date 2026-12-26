@@ -969,10 +969,6 @@ def is_fund(position: dict, st: dict) -> bool:
     return bool(st.get("source") or st.get("url") or issuer(position, st) or FUND_NAME.search(position["name"]))
 
 
-def is_ishares(position: dict, st: dict) -> bool:
-    return issuer(position, st) == "iShares"
-
-
 def update(state: State, depot: Depot, sources: Sources, *, force: bool = False, budget: float = BUDGET,
            only: str = "") -> Result:
     """Fetch the holdings of the depot's positions that are due; an uploaded file is kept unless the user

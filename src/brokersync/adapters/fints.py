@@ -149,9 +149,7 @@ class FintsAdapter(BrokerAdapter):
 
     # ── login ───────────────────────────────────────────────────────────────
     def _make_client(self):
-        # A user's own product id saved before the service had one keeps working until the credentials are
-        # saved anew (the form no longer has the field).
-        pid = (self.credentials.get("product_id") or "").strip() or product_id()
+        pid = product_id()
         if not self.credentials.get("username"):
             raise AdapterError("Der Anmeldename fehlt - bitte in den Broker-Einstellungen eintragen.")
         blz = self.blz or (self.credentials.get("blz") or "").replace(" ", "")
@@ -282,7 +280,7 @@ class FintsAdapter(BrokerAdapter):
 
     @classmethod
     def replay(cls, recording: dict) -> FintsAdapter:
-        adapter = cls({"username": "replay", "pin": "replay", "product_id": "replay",
+        adapter = cls({"username": "replay", "pin": "replay",
                        "blz": "replay", "iban": recording.get("iban", "")})
         adapter._client = ReplayClient(recording)
         adapter._open = True

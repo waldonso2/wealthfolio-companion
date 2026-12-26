@@ -5,8 +5,7 @@ One JSON document, AES-256-GCM with the data-tier key (``brokersync.crypto``),
 in ``<data>/secrets.enc``. Nothing from here is ever logged; every string in it
 is registered with the log redaction (``brokersync.redact``). Writes are atomic
 and serialised with a lock file, because the web UI and the timer run in
-separate processes. Files of versions before 0.9.0 (Fernet with the key in
-``data/``) are re-encrypted on the first read.
+separate processes.
 """
 
 from __future__ import annotations
@@ -20,8 +19,6 @@ import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-
-from cryptography.fernet import Fernet, InvalidToken
 
 from . import crypto, redact
 
@@ -54,24 +51,12 @@ class Vault:
                 return copy.deepcopy(self._cache[1])
             raw = f.read()
         key = crypto.data_key(self.dir)
-        if not crypto.is_sealed(raw):
-            return self._migrate(raw)
         try:
             data = json.loads(crypto.unseal(key, raw, PURPOSE))
         except crypto.DecryptError as e:
             raise VaultError(f"{self.file} can't be decrypted with the service's key") from e
         _register(data)
         self._cache = (stamp, copy.deepcopy(data))
-        return data
-
-    def _migrate(self, raw: bytes) -> dict:
-        """A Fernet file from before 0.9.0: decrypt with the old key, write it as AES-256-GCM."""
-        try:
-            data = json.loads(Fernet(crypto.legacy_fernet_key(self.dir)).decrypt(raw))
-        except (InvalidToken, ValueError) as e:
-            raise VaultError(f"{self.file} can't be decrypted with the service's key") from e
-        # No lock here (update() may hold it): two processes migrating at once write the same content.
-        self._save(data)
         return data
 
     def _save(self, data: dict) -> None:
@@ -185,17 +170,12 @@ def verify_password(password: str, stored: str | None) -> bool:
             return _hasher().verify(stored, password)
         except (VerifyMismatchError, VerificationError, ValueError):
             return False
-    try:  # scrypt, before 0.9.0
-        _, salt, digest = stored.split("$")
-    except ValueError:
-        return False
-    candidate = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1)
-    return hmac.compare_digest(candidate.hex(), digest)
+    return False
 
 
 def needs_rehash(stored: str) -> bool:
-    """True for hashes weaker than the current argon2id parameters (scrypt of older versions)."""
-    return not stored.startswith("$argon2") or _hasher().check_needs_rehash(stored)
+    """True for hashes weaker than the current argon2id parameters."""
+    return _hasher().check_needs_rehash(stored)
 
 
 # ── one-time setup code for the first password (#89) ────────────────────────
@@ -216,7 +196,6 @@ def new_setup_code(vault: Vault) -> str:
 
 
 def check_setup_code(vault: Vault, code: str) -> bool:
-    import hmac
     from datetime import UTC, datetime
 
     entry = vault.load().get("setup_code") or {}

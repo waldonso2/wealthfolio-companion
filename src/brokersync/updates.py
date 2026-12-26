@@ -93,13 +93,9 @@ def age_days(http: httpx.Client, version: str) -> float | None:
     return None
 
 
-PRODUCT = "wealthfolio-companion"  # an answer stored by Wealthfolio Broker Sync (restored with its backup) has none
-
-
 def stored(state: State) -> dict:
-    """The last answer, if it was found for this product: Broker Sync's 0.4x versions would count as newer."""
-    stored = json.loads(state.meta(KEY) or "{}")
-    return stored if stored.get("product") == PRODUCT else {}
+    """The last answer."""
+    return json.loads(state.meta(KEY) or "{}")
 
 
 def available(state: State, current: str) -> str | None:
@@ -125,7 +121,7 @@ def check(state: State, current: str, *, http: httpx.Client | None = None) -> st
     finally:
         if http is None:
             client.close()
-    state.set_meta(KEY, json.dumps({"version": version or last.get("version"), "product": PRODUCT,
+    state.set_meta(KEY, json.dumps({"version": version or last.get("version"),
                                     "checked": datetime.now(UTC).isoformat()}))
     if version and newer(version, current) and version != last.get("version"):
         return version

@@ -33,7 +33,7 @@ class SecretBroker(FakeBroker):
     credential_fields = [*FakeBroker.credential_fields, CredentialField("pin", "PIN", secret=True)]
 
 
-def test_no_page_header_or_cookie_carries_a_stored_secret(tmp_path, hidden_pages):
+def test_no_page_header_or_cookie_carries_a_stored_secret(tmp_path):
     from brokersync.web.app import create_app
 
     wf = FakeWealthfolio()
@@ -131,7 +131,7 @@ def test_encryption_fails_closed(tmp_path, monkeypatch):
                           (a[:10], "secrets"), (b"plain text", "secrets")):
         with pytest.raises(crypto.DecryptError):
             crypto.unseal(key, blob, purpose)
-    other = crypto._data_key(tmp_path, None, base64.urlsafe_b64encode(b"o" * 32))
+    other = crypto._hkdf(base64.urlsafe_b64encode(b"o" * 32), "brokersync data v1")
     with pytest.raises(crypto.DecryptError):
         crypto.unseal(other, a, "secrets")
     # A vault under another host key: an error, never empty data that a save would then overwrite.

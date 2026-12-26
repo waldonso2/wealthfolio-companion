@@ -55,13 +55,9 @@ SETTINGS_PAGES = [
     ("/setup/wealthfolio", N_("Wealthfolio"), N_("Adresse und Passwort deines Wealthfolio"), N_("Verbindung"),
      "link"),
     ("/brokers", N_("Broker"), N_("Zugangsdaten, Konten, Startdatum, Anmeldung"), N_("Verbindung"), "bank"),
-    # Only while patterns are saved (waldonso2/wealthfolio-importer-addon#84): each one stays visible and deletable.
-    ("/transfers", N_("Überträge"), N_("Auszahlungen auf eigene Konten erkennen"), N_("Verbindung"), "transfer"),
     ("/security", N_("Sicherheit"), N_("Abrufmodus, Verschlüsselung, Master-Passphrase, Zertifikat"),
      N_("Sicherheit"), "shield"),
     ("/securities", N_("Wertpapiere"), N_("ISIN unter eigenem Symbol führen"), N_("Daten"), "tag"),
-    # Hidden for now (waldonso2/wealthfolio-importer-addon#84):
-    # ("/duplicates", N_("Duplikate"), N_("Doppelte Buchungen finden und entfernen"), N_("Daten"), "copy"),
     ("/about", N_("Über"), N_("Version, Links, Datenschutz"), N_("Über"), "info"),
 ]
 
@@ -129,7 +125,6 @@ class AppContext:
             c: config_mod.Config | None = self.cfg()
         except Exception:  # locked: no settings pages anyway
             c = None
-        pages = [p for p in SETTINGS_PAGES if p[0] != "/transfers" or (c and c.transfer_patterns)]
         try:
             wf_font = appearance.font(self.state)  # the font chosen in Wealthfolio
         except Exception:  # locked: Wealthfolio's default
@@ -141,7 +136,8 @@ class AppContext:
             scheme = "light" if scheme == "dark" else "dark"
         return self.templates.TemplateResponse(request, name, {
             "csrf": request.session["csrf"], "flash": flash, "version": __version__, "adapters": self.adapters,
-            "nav_unknown": nav_unknown, "settings_pages": pages, "settings_groups": settings_groups(pages),
+            "nav_unknown": nav_unknown, "settings_pages": SETTINGS_PAGES,
+            "settings_groups": settings_groups(SETTINGS_PAGES),
             "lang": language, "reauth": not recent(request), "font": (c and c.ui_font) or wf_font,
             "wf_font": wf_font, "scheme": scheme, **ctx,
         })

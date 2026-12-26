@@ -16,7 +16,7 @@ msg_info "Installing Dependencies"
 $STD apt install -y python3 python3-venv
 msg_ok "Installed Dependencies"
 
-# >>> release functions: the same in ct/wealthfolio-companion.sh, install/wealthfolio-companion-install.sh and
+# >>> release functions: the same in install/wealthfolio-companion-install.sh and
 # deploy/companion-update (test_packaging compares them). Nothing downloaded is unpacked, sourced or run before
 # fetch_release has verified it.
 # valid_version <v>: a PEP 440 release or pre-release (0.1.0, 0.1.0a5, 1.2.3rc1) - nothing else reaches a URL or path.
@@ -58,11 +58,10 @@ fetch_release() {
 }
 # <<< release functions
 
-# >>> bootstrap verifier: the same in ct/ and install/ (test_packaging compares them).
-# bootstrap_verifier <dir>: a verifier for a container that has none yet (a new install, or one installed before
-# the release layout): provenance.py and its hash-locked requirements from this repository's main branch - the
-# same source and moment as this script itself (the trust anchor, docs/OPERATIONS.md) - never from the release
-# being checked. Afterwards every update uses the verifier of the installed, verified release.
+# >>> bootstrap verifier (test_packaging checks it).
+# bootstrap_verifier <dir>: a verifier for a container that has none yet (a new install): provenance.py and its hash-locked requirements from this repository's
+# main branch - the same source and moment as this script itself (the trust anchor, docs/OPERATIONS.md) - never
+# from the release being checked. Afterwards every update uses the verifier of the installed, verified release.
 bootstrap_verifier() {
   local dir="$1" main="${COMMUNITY_SCRIPTS_URL:-https://raw.githubusercontent.com/waldonso2/wealthfolio-companion/main}"
   (umask 077 && mkdir "$dir") &&

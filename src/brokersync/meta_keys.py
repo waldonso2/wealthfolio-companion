@@ -24,22 +24,14 @@ class MetaKey:
 
 ASSETS_LEARNED = MetaKey("assets-learned", "flag", True,
                          "positions' assets were learned once from the whole history (assets.py)")
-CASH_ASSETS_REPAIRED = MetaKey("cash-assets-repaired", "flag", True,
-                               "the $CASH asset was removed from the sync's own cash activities (repair.py)")
 REFETCH = MetaKey("refetch", "flag", True, "the next run reads again from the start date")
 SAVINGS_ACCOUNT = MetaKey("savings-account", "text", True,
                           "the savings account (Wealthfolio id) a run read without failures")
-DIVIDEND_TAX = MetaKey("dividend-tax", "flag", True,
-                       "dividends matched before were re-read once to add their tax to imports")
-OWN_DIVIDEND_TAX = MetaKey("own-dividend-tax", "flag", True,
-                           "the sync's own dividends got the tax the adapter learned to read later (#52)")
 HISTORY_START = MetaKey("history-start", "text", True, "the earliest giro day ever read (ISO date)")
 RATE_LIMIT = MetaKey("rate-limit", "text", True,
                      "the broker limited the requests: scheduled runs wait until this moment (ISO, UTC; #149)")
 POSITIONS = MetaKey("positions", "json", True,
                     "the broker's positions of the last check: [{isin, name, shares, ...}] (page Prüfung)")
-RETIRED_NOTICE = MetaKey("retired-notice", "json", True,
-                         "a removed broker left activities in Wealthfolio: {label, activities, search}")
 LOGO = MetaKey("logo", "json", False, "logo status of a Wealthfolio asset: {isin, status, at} (logos.py)")
 LOGOS_LAST = MetaKey("logos:last", "json", False, "the result of the last logo pass (logos.py)")
 PROGRESS = MetaKey("progress", "json", False,
@@ -65,7 +57,7 @@ AUTO_UPDATE = MetaKey("auto-update", "json", False,
                       "the last automatic update (deploy/companion-autoupdate): {from, to, ok, at}")
 UPDATE = MetaKey("update", "json", False, "the newest release GitHub named: {version, checked} (updates.py)")
 ISIN = MetaKey("isin", "json", False,
-               "the ISIN the sync set on a Wealthfolio asset, once: {isin, at} - a bare ISIN before 0.47.0 "
+               "the ISIN the sync set on a Wealthfolio asset, once: {isin, at} "
                "(assets.complete_isins, #140)")
 SPENDING = MetaKey("spending", "json", False,
                    "cash accounts the sync put into Wealthfolio's spending tracker: [account id] (spending.py, #134)")
@@ -76,9 +68,8 @@ XRAY_ADDON_STALE = MetaKey("xray-addon:stale", "json", False,
 WEALTHFOLIO_APPEARANCE = MetaKey("wealthfolio:appearance", "json", False,
                                  "the font the user chose in Wealthfolio: {font: mono|sans|serif, at} (appearance.py)")
 
-ALL = (ASSETS_LEARNED, CASH_ASSETS_REPAIRED, REFETCH, SAVINGS_ACCOUNT, DIVIDEND_TAX, HISTORY_START, POSITIONS,
-       RATE_LIMIT, OWN_DIVIDEND_TAX,
-       RETIRED_NOTICE, LOGO, LOGOS_LAST, PROGRESS, CHECKLIST_HIDDEN, UPDATE, AUTO_UPDATE, FUND, FUNDS_LAST,
+ALL = (ASSETS_LEARNED, REFETCH, SAVINGS_ACCOUNT, HISTORY_START, POSITIONS,
+       RATE_LIMIT, LOGO, LOGOS_LAST, PROGRESS, CHECKLIST_HIDDEN, UPDATE, AUTO_UPDATE, FUND, FUNDS_LAST,
        XRAY_ACCEPTED, XRAY_NOTIFIED, TAXONOMIES_LAST, SPENDING, ISIN, FUNDS_PROGRESS, XRAY_ADDON_STATUS,
        XRAY_ADDON_STALE, WEALTHFOLIO_APPEARANCE, ASSET_CLASSES, FIRDS)
 BROKER_KEYS = tuple(k for k in ALL if k.per_broker)

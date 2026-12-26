@@ -81,7 +81,7 @@ def test_setup_survives_its_own_pitfalls():
     # tar | grep -q under pipefail: grep stops early, tar gets SIGPIPE, the pipeline "fails" - the check never hit.
     assert not re.search(r"tar [^|]*\| *grep -q", setup)
     # Steps that talk to systemd never hang an update forever; companion-update starts the service afterwards.
-    assert "timeout 900 /usr/local/bin/companion-cli migrate" in setup and "rotate-key" in setup
+    assert "timeout 900 /usr/local/bin/companion-cli migrate" in setup
     # Only through companion-update: build before the switch, configure after it.
     assert "build) build ;;" in setup and "configure) configure ;;" in setup
 
@@ -132,7 +132,6 @@ def test_backups_are_never_readable_by_others():
         for line in path.read_text().splitlines():
             if "tar -czf" in line:
                 assert "umask 077" in line, f"{path.name}: {line.strip()}"
-
 
 
 UNITS = ROOT / "deploy" / "systemd"
@@ -279,15 +278,13 @@ def _block(path: Path, name: str) -> str:
 
 
 def test_install_and_update_share_the_release_functions():
-    """#88/#146/#165: one implementation of "download, verify, then unpack" - the same text in the installer, the
-    engine's update script and the installed updater; the bootstrap verifier the same in ct/ and install/.
+    """#88/#146/#165: one implementation of "download, verify, then unpack" - the same text in the installer and the
+    installed updater.
     Their behaviour: tests/test_update_security.py."""
     ct, install = ROOT / "ct" / f"{SLUG}.sh", ROOT / "install" / f"{SLUG}-install.sh"
     updater = ROOT / "deploy" / "companion-update"
-    shared = _block(ct, "release functions")
-    assert shared == _block(install, "release functions") == _block(updater, "release functions")
-    boot = _block(ct, "bootstrap verifier")
-    assert boot == _block(install, "bootstrap verifier")
+    assert _block(install, "release functions") == _block(updater, "release functions")
+    boot = _block(install, "bootstrap verifier")
     assert f'{RAW}}}"' in boot  # from main, like the script itself - never from the release being checked
     assert "--require-hashes" in boot and "--only-binary :all:" in boot and "requirements-verify.txt" in boot
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -296,7 +293,7 @@ def test_install_and_update_share_the_release_functions():
     for path in (ct, install):
         text = path.read_text()
         assert "fetch_and_deploy_gh_release" not in text and "verify_release" not in text
-        assert "deploy/companion-update\" --deploy" in text
+    assert "deploy/companion-update\" --deploy" in install.read_text()
     # The installed release is updated by its own updater, never by a script from a branch.
     assert "exec /usr/local/bin/companion-update" in ct.read_text()
 
@@ -330,24 +327,7 @@ def test_setup_refuses_a_downgrade_unless_asked(tmp_path):
             assert run(newer, old=older) == 0, f"{older} -> {newer}"
             assert run(older, old=newer) == 1, f"{newer} -> {older}"
     assert run("0.1.0a1", old="0.1.0a1") == 0
-    assert "COMPANION_ALLOW_DOWNGRADE=1" in (ROOT / "ct" / "wealthfolio-companion.sh").read_text()
-
-
-def test_the_old_script_name_only_explains_the_move():
-    """Containers of Wealthfolio Broker Sync fetch ct/wealthfolio-broker-sync.sh from their `update` command (through
-    the renamed repository's redirect): it must install nothing, say how to move (English and German) and fail."""
-    import subprocess
-
-    stub = ROOT / "ct" / "wealthfolio-broker-sync.sh"
-    text = stub.read_text()
-    assert "curl" not in text and "source" not in text and "build.func" not in text
-    done = subprocess.run(["bash", str(stub)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
-    assert done.returncode == 1 and not done.stdout
-    assert "Wealthfolio Companion" in done.stderr
-    assert "#moving-from-wealthfolio-broker-sync" in done.stderr
-    assert "Nothing was changed here." in done.stderr and "Hier wurde nichts geändert." in done.stderr
-    # The guide it links to exists.
-    assert "### Moving from Wealthfolio Broker Sync" in (ROOT / "CHANGELOG.md").read_text()
+    assert "COMPANION_ALLOW_DOWNGRADE=1" in (ROOT / "deploy" / "companion-update").read_text()
 
 
 def test_the_updater_takes_pre_releases():
@@ -369,16 +349,15 @@ def test_a_pre_release_is_named_but_never_marked_as_one():
     assert 'TITLE="$TITLE (alpha)"' in release
 
 
-def test_setup_takes_a_moved_key_left_as_secret_key(tmp_path):
-    """The move from Wealthfolio Broker Sync (CHANGELOG 0.1.0a1): the old key put root-only into $ETC/secret.key, the
-    new installation's key.cred removed - setup.sh seals that key with systemd-creds and hands it to the services."""
+def test_setup_seals_a_root_only_key_once_systemd_creds_can(tmp_path):
+    """#94: a key kept root-only in $ETC/secret.key is encrypted as soon as systemd-creds can, and handed over."""
     import subprocess
 
     setup = (ROOT / "deploy" / "setup.sh").read_text()
     block = setup[setup.index("ETC=/etc/wealthfolio-companion"):setup.index("\nfor unit in ")]
     etc = tmp_path / "etc"
     etc.mkdir()
-    (etc / "secret.key").write_text("old-key-of-broker-sync-32-characters-long\n")
+    (etc / "secret.key").write_text("root-only-key-of-at-least-32-characters\n")
     fake = tmp_path / "bin"
     fake.mkdir()
     (fake / "systemd-creds").write_text(  # encrypt writes "<name>:<content>", decrypt checks the name
@@ -394,7 +373,7 @@ def test_setup_takes_a_moved_key_left_as_secret_key(tmp_path):
                           env={"PATH": f"{fake}:/usr/bin:/bin", "BASE": str(tmp_path)})
     assert done.returncode == 0, done.stderr
     assert not (etc / "secret.key").exists()
-    assert (etc / "key.cred").read_text() == "companion-key:old-key-of-broker-sync-32-characters-long\n"
+    assert (etc / "key.cred").read_text() == "companion-key:root-only-key-of-at-least-32-characters\n"
     assert done.stdout.split()[-2:] == [f"LoadCredentialEncrypted=companion-key:{etc}/key.cred", "systemd-creds"]
 
 

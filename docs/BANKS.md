@@ -20,7 +20,6 @@ The service reads your **DKB current account** over FinTS (HBCI), the same inter
 |---|---|
 | Credit, salary, incoming transfer | Deposit (`DEPOSIT`) |
 | Card payment, direct debit, outgoing transfer | Withdrawal (`WITHDRAWAL`), i.e. an expense |
-| Outgoing transfer to your own account | Transfer (`TRANSFER_OUT`, with a matching entry on the selected account) if a transfer rule matches; see *Everyday use* |
 | Credit interest / account fee on statement | Interest (`INTEREST`) / fee (`FEE`) |
 | Securities settlement, investment income, dividend | **Not booked here**; matched against the trade, see below |
 
@@ -113,7 +112,7 @@ The service reads your Trade Republic timeline through the app's unofficial inte
 | Referral bonus | Bonus (`CREDIT/BONUS`) in the cash account |
 | Worthless position removed | Sale at zero in the securities account, with no cash movement |
 | Deposit, card refund | Deposit (`DEPOSIT`) |
-| Card payment, transfer | Withdrawal (`WITHDRAWAL`) or transfer to your own account if a transfer rule matches |
+| Card payment, transfer | Withdrawal (`WITHDRAWAL`) |
 | Dividend reinvestment | Buy of the new shares in the securities account, paid from the cash account; the share count comes from the event's details - without it the event is reported as unknown. The cash leg of the reinvestment is reported as unknown |
 | Stock split, spin-off, exchange, portfolio transfer, private markets | **Not booked**; reported as unknown. Book manually or import via CSV |
 
@@ -146,7 +145,7 @@ The service reads your Scalable portfolio using **Scalable's official command-li
 | Interest | Interest (`INTEREST`) |
 | Tax (e.g. advance lump-sum tax) / tax refund | Tax (`TAX`) / tax refund (`CREDIT/TAX_REFUND`) |
 | Fee (e.g. PRIME+) | Fee (`FEE`) |
-| Deposit / withdrawal | Deposit (`DEPOSIT`) / withdrawal (`WITHDRAWAL`) or transfer to your own account if a rule matches |
+| Deposit / withdrawal | Deposit (`DEPOSIT`) / withdrawal (`WITHDRAWAL`) |
 | Portfolio transfer (securities removed and re-added; cash marked `SWITCH-`) | **Not booked**; the entries cancel each other out |
 | Fund exchange (securities and `SWAP_OUT` credit on the same day) | Sale at the credited amount |
 | Certificate repayment/knock-out (position removed at zero and distribution on the same day) | Sale at the paid-out amount |

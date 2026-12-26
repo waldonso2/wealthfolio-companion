@@ -38,10 +38,10 @@ class ExampleBank(FintsAdapter):
 
 
 PROFILES = {
-    DkbAdapter: {"username": "max", "pin": "1234", "product_id": "TESTPRODUCT"},
-    ExampleBank: {"username": "max", "pin": "1234", "product_id": "TESTPRODUCT", "blz": "100 700 00"},
-    DeutscheBankAdapter: {"username": "1234567890", "pin": "1234", "product_id": "TESTPRODUCT", "blz": "10070000"},
-    BANKS[0]: {"username": "max", "pin": "1234", "product_id": "TESTPRODUCT", "blz": "10050000",
+    DkbAdapter: {"username": "max", "pin": "1234"},
+    ExampleBank: {"username": "max", "pin": "1234", "blz": "100 700 00"},
+    DeutscheBankAdapter: {"username": "1234567890", "pin": "1234", "blz": "10070000"},
+    BANKS[0]: {"username": "max", "pin": "1234", "blz": "10050000",
                "server": "https://fints.sparkasse.example.invalid/fints30"},
 }
 
@@ -72,10 +72,10 @@ def test_each_profile_connects_to_its_bank(opts):
     for cls, creds in PROFILES.items():
         with pytest.raises(AuthRequired):
             cls(creds).login()
-    assert connected == [("12030000", "https://fints.dkb.de/fints", "TESTPRODUCT"),
-                         ("10070000", "https://fints.example.invalid/", "TESTPRODUCT"),
-                         ("10070000", "https://fints.deutsche-bank.de/", "TESTPRODUCT"),
-                         ("10050000", "https://fints.sparkasse.example.invalid/fints30", "TESTPRODUCT")]
+    assert connected == [("12030000", "https://fints.dkb.de/fints", fints_mod.product_id()),
+                         ("10070000", "https://fints.example.invalid/", fints_mod.product_id()),
+                         ("10070000", "https://fints.deutsche-bank.de/", fints_mod.product_id()),
+                         ("10050000", "https://fints.sparkasse.example.invalid/fints30", fints_mod.product_id())]
 
 
 def test_any_fints_bank_takes_its_code_and_address_as_credentials(opts):
@@ -317,7 +317,7 @@ def test_the_form_checks_bank_code_address_and_iban(tmp_path):
     first_password(client)
     form = {"csrf": csrf(client, "/brokers/fints1"), "cred_username": "max", "cred_pin": "",
             "cred_blz": "1005", "cred_server": "http://fints.example.invalid/fints30",
-            "cred_iban": "DE00 1234", "cred_product_id": "TESTPRODUCT"}
+            "cred_iban": "DE00 1234"}
     r = client.post("/brokers/fints1", data=form)
     assert r.status_code == 422 and not Vault(tmp_path).broker("fints1")
     for field in ("cred_blz", "cred_server", "cred_iban"):

@@ -19,7 +19,7 @@ from brokersync.model import CashBalance, Kind, Position, to_dict
 from brokersync.reconcile import compare
 from brokersync.sync import Syncer
 from brokersync.vault import Vault
-from brokersync.wealthfolio import WealthfolioClient, WealthfolioError
+from brokersync.wealthfolio import WealthfolioClient
 
 from .fakes import PASSWORD, FakeWealthfolio
 from .helpers import first_password
@@ -278,7 +278,8 @@ def setup_sync(tmp_path):
     wf = FakeWealthfolio()
     cfg = config_mod.Config(wealthfolio_url="http://wf", public_url="http://sync:8090")
     cfg.brokers["tr"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
-                                                portfolio_account_id="acc-depot", start_date="2026-08-01")
+                                                portfolio_account_id="acc-depot", start_date="2026-08-01",
+                                                consented=True)
     config_mod.save(tmp_path, cfg)
     v = Vault(tmp_path)
     v.update(lambda d: d.__setitem__("wealthfolio_password", PASSWORD))
@@ -378,81 +379,6 @@ def test_dividend_with_another_symbol_matches_only_when_unambiguous():
     assert ExistingIndex(two).find("[SYNC tr:1]", [payload]) is None
 
 
-def test_duplicates_from_before_the_fix_are_found_and_only_the_sync_copy_removed(tmp_path, hidden_pages):
-    from fastapi.testclient import TestClient
-
-    from brokersync.web.app import create_app
-
-    syncer, wf, _ = setup_sync(tmp_path)
-    csv_buy = add_csv_buy(wf)
-    # What 0.3.1 booked on top: the same buy under the ISIN, with its transfer legs.
-    ref = " [SYNC tr:00000000-0000-4000-8000-000000000002]"
-    for acc, t in (("acc-cash", "TRANSFER_OUT"), ("acc-depot", "TRANSFER_IN")):
-        wf.add_existing(accountId=acc, activityType=t, date="2026-09-02T09:00:10.000Z", quantity="1", unitPrice="1",
-                        amount="111", currency="EUR", assetSymbol="$CASH-EUR", comment=f"Funds{ref}",
-                        sourceGroupId="sync-tr-00000000-0000-4000-8000-000000000002")
-    sync_buy = wf.add_existing(accountId="acc-depot", activityType="BUY", date="2026-09-02T09:00:12.000Z",
-                               quantity="0.685102", unitPrice="160.560033", amount="111", fee="1", currency="EUR",
-                               comment=f"Kauforder NVIDIA{ref}", assetSymbol="US67066G1040",
-                               assetId="US67066G1040")
-    syncer.state.mark("tr", "00000000-0000-4000-8000-000000000002", "imported", [sync_buy["id"]])
-
-    app = create_app(tmp_path, wealthfolio=lambda u, p: WealthfolioClient(u, p, transport=wf.transport()),
-                     adapters={"tr": ReplayTR}, notifier=RecordingNotifier(), run_in_thread=False)
-    client = TestClient(app)
-    first_password(client)
-    syncer.state.set_reconcile("tr", [{"name": "Cash EUR", "broker": "1", "wealthfolio": "2"}])
-    page = client.get("/duplicates").text
-    assert "Trade Republic: 1 doppelt" in page and "NVDA" in page and "US67066G1040" in page
-    import re
-
-    csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
-    r = client.post("/duplicates", data={"csrf": csrf, "broker": "tr"})
-    assert "bestätige" in r.text and wf.deleted == []
-    r = client.post("/duplicates", data={"csrf": csrf, "broker": "tr", "confirm": "1"})
-    assert "1 doppelte Vorgänge entfernt (3 Buchungen)" in r.text and "neu berechnet" in r.text
-    # The check was computed with the duplicates in it: gone until the next run.
-    assert syncer.state.reconcile("tr") is None
-    assert len(wf.deleted) == 3 and sync_buy["id"] == wf.deleted[-1]
-    assert any(a["id"] == csv_buy["id"] for a in wf.activities)
-    assert "Trade Republic: 0 doppelt" in client.get("/duplicates").text
-    # The removed transaction is "existing" now: the next sync doesn't create it again.
-    syncer.run()
-    assert [a["assetSymbol"] for a in wf.activities if a["activityType"] == "BUY" and a["quantity"] == "0.685102"] \
-        == ["NVDA"]
-
-
-def test_removal_continues_when_wealthfolio_deleted_the_partner_leg_or_one_fails(tmp_path):
-    from brokersync import duplicates as dup
-    from brokersync.mapping import Accounts
-
-    syncer, wf, _ = setup_sync(tmp_path)
-    for n, day in ((2, "02"), (3, "03")):
-        add_csv_buy(wf, date=f"2026-09-{day}T09:00:00.000Z")
-        ref = f" [SYNC tr:tx-{n}]"
-        for acc, t in (("acc-cash", "TRANSFER_OUT"), ("acc-depot", "TRANSFER_IN")):
-            wf.add_existing(accountId=acc, activityType=t, date=f"2026-09-{day}T09:00:10.000Z", quantity="1",
-                            unitPrice="1", amount="111", currency="EUR", assetSymbol="$CASH-EUR",
-                            comment=f"Funds{ref}", sourceGroupId=f"sync-tr-tx-{n}")
-        wf.add_existing(accountId="acc-depot", activityType="BUY", date=f"2026-09-{day}T09:00:12.000Z",
-                        quantity="0.685102", unitPrice="160.560033", amount="111", fee="1", currency="EUR",
-                        comment=f"Kauf{ref}", assetSymbol="US67066G1040", id=f"buy-{n}")
-    client = WealthfolioClient("http://wf", PASSWORD, transport=wf.transport())
-    found = dup.find(client, "tr", Accounts("acc-cash", "acc-depot"))
-    assert [d.tx_id for d in found] == ["tx-2", "tx-3"]
-    real_delete = client.delete_activity
-    client.delete_activity = lambda i: (_ for _ in ()).throw(WealthfolioError("locked")) if i == "buy-2" \
-        else real_delete(i)
-    deleted, done, errors = dup.remove(client, found)
-    assert done == ["tx-3"] and deleted == 3 and len(errors) == 1 and "locked" in errors[0]
-    # tx-2 lost its transfer pair but kept the trade: the next check finds the trade alone.
-    client.delete_activity = real_delete
-    again = dup.find(client, "tr", Accounts("acc-cash", "acc-depot"))
-    assert [(d.tx_id, len(d.activities)) for d in again] == [("tx-2", 1)]
-    assert dup.remove(client, again)[1] == ["tx-2"]
-    assert not [a for a in wf.activities if "[SYNC" in (a.get("comment") or "")]
-
-
 def test_login_with_a_valid_session_says_no_confirmation_was_needed(tmp_path, api):
     from fastapi.testclient import TestClient
 
@@ -461,6 +387,9 @@ def test_login_with_a_valid_session_says_no_confirmation_was_needed(tmp_path, ap
     api["resume"] = True
     Vault(tmp_path).set_broker_credentials("tr", CREDS)
     Vault(tmp_path).set_broker_session("tr", {"cookies": "still valid"})
+    cfg = config_mod.Config()
+    cfg.brokers["tr"] = config_mod.BrokerConfig(consented=True)
+    config_mod.save(tmp_path, cfg)
     app = create_app(tmp_path, adapters={"tr": TradeRepublicAdapter}, notifier=RecordingNotifier(),
                      run_in_thread=False)
     client = TestClient(app)

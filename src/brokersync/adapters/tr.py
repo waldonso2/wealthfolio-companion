@@ -117,8 +117,7 @@ def to_transactions(events: list[dict]) -> list[Transaction]:
         elif kind == PPEventType.TAX_REFUND and value > 0:
             out.append(Transaction(kind=Kind.TAX_REFUND, net=value, **base, name=_named(ev)))
         elif kind in (PPEventType.DEPOSIT, PPEventType.REMOVAL) and value != 0:
-            # Money in is always a deposit (addon rule); money out is spending
-            # unless a transfer pattern says it went to an own account.
+            # Money in is always a deposit (addon rule), money out is spending.
             inbound = value > 0
             out.append(Transaction(kind=Kind.DEPOSIT if inbound else Kind.WITHDRAWAL, net=abs(value),
                                    counterparty=ev.title or "", counterparty_iban=_detail(raw, "IBAN"),

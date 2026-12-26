@@ -129,7 +129,7 @@ def test_the_service_is_off_unless_switched_on_and_says_when_wealthfolio_is_too_
     fake = FakeWealthfolio()
     syncer, _ = setup(tmp_path, fake)
     cfg = config_mod.load(tmp_path)
-    assert cfg.services is None and not cfg.service("xray") and cfg.service("sync")  # set up before: stays off
+    assert not cfg.service("xray") and cfg.service("sync")
     state = _state(tmp_path)
     syncer.state = state
     with _wf(fake) as wf:

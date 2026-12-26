@@ -6,7 +6,7 @@
 #   companion-update                  the latest release, if it is newer
 #   VERSION=<v> companion-update      that release, also an older one (setup.sh refuses a downgrade otherwise)
 #   companion-update --recover        finish an interrupted update: undo it (boot: wealthfolio-companion-update-recover)
-#   companion-update --deploy <dir> <v>   internal: put a verified tree <dir> in place (install/ and ct/ use it once)
+#   companion-update --deploy <dir> <v>   internal: put a verified tree <dir> in place (install/ uses it once)
 #
 # Order: valid version -> download into a private directory -> provenance + checksums -> unpack -> build the release
 # in releases/<v>-<time> (venv, verifier) -> back up the data -> switch the symlink `current` -> configure -> health
@@ -21,11 +21,9 @@ PENDING="$BASE/update-pending"
 LOCK="${COMPANION_UPDATE_LOCK:-/run/wealthfolio-companion-update.lock}"
 HEALTH_TIMEOUT="${COMPANION_HEALTH_TIMEOUT:-120}"
 VERSION_FILE="${COMPANION_VERSION_FILE:-/root/.wealthfolio-companion}"
-ENTRY="${COMPANION_UPDATE_ENTRY:-/usr/bin/update}"
-SELF="${COMPANION_UPDATER:-/usr/local/bin/companion-update}"
 SERVICES=(wealthfolio-companion wealthfolio-companion-run.timer)
 
-# >>> release functions: the same in ct/wealthfolio-companion.sh, install/wealthfolio-companion-install.sh and
+# >>> release functions: the same in install/wealthfolio-companion-install.sh and
 # deploy/companion-update (test_packaging compares them). Nothing downloaded is unpacked, sourced or run before
 # fetch_release has verified it.
 # valid_version <v>: a PEP 440 release or pre-release (0.1.0, 0.1.0a5, 1.2.3rc1) - nothing else reaches a URL or path.
@@ -69,34 +67,18 @@ fetch_release() {
 
 log() { echo "companion-update: $*" >&2; }
 
-# The release `current` points at (an id under releases/), "legacy" for an installation from before this layout
-# (real app/ and venv/ directories), or nothing (a new container).
+# The release `current` points at (an id under releases/), or nothing (a new container).
 current_release() {
   if [[ -L "$BASE/current" ]]; then
     basename "$(readlink "$BASE/current")"
-  elif [[ -d "$BASE/venv" && ! -L "$BASE/venv" ]]; then
-    echo legacy
   fi
 }
 
-# switch_to <id>: `current` -> releases/<id> in one rename; app/ and venv/ are fixed links through it. The
-# directories of a legacy installation are moved aside to releases/legacy (and back by switch_to legacy).
+# switch_to <id>: `current` -> releases/<id> in one rename; app/ and venv/ are fixed links through it.
 switch_to() {
   local id="$1" d
-  if [[ "$id" == legacy ]]; then
-    for d in app venv; do
-      if [[ -e "$RELEASES/legacy/$d" ]]; then
-        rm -f "$BASE/$d" && mv -T "$RELEASES/legacy/$d" "$BASE/$d" || return 1
-      fi
-    done
-    rm -f "$BASE/current"
-    return
-  fi
   ln -sfn "releases/$id" "$BASE/current.new" && mv -Tf "$BASE/current.new" "$BASE/current" || return 1
   for d in app venv; do
-    if [[ -e "$BASE/$d" && ! -L "$BASE/$d" ]]; then
-      mkdir -p "$RELEASES/legacy" && mv -T "$BASE/$d" "$RELEASES/legacy/$d" || return 1
-    fi
     [[ -L "$BASE/$d" ]] || ln -s "current/$d" "$BASE/$d" || return 1
   done
 }
@@ -145,14 +127,7 @@ rollback() {
   fi
   switch_to "$prev"
   restore_data "$backup"
-  if [[ "$prev" == legacy ]]; then
-    # A version from before this layout: its own setup (in place) and the console's update of the engine again.
-    if [[ -f "$ENTRY.engine" ]]; then mv -f "$ENTRY.engine" "$ENTRY"; fi
-    rm -f "$SELF"
-    bash "$BASE/app/deploy/setup.sh" || log "Setting up the previous version failed - see above."
-  else
-    bash "$BASE/app/deploy/setup.sh" configure || log "Configuring the previous version failed - see above."
-  fi
+  bash "$BASE/app/deploy/setup.sh" configure || log "Configuring the previous version failed - see above."
   rm -f "$PENDING"
   start_services || true
   log "Rolled back to $prev."
@@ -259,7 +234,7 @@ update() {
   fi
   [[ -n "${VERSION:-}" ]] && export COMPANION_ALLOW_DOWNGRADE=1
   if [[ ! -x "$BASE/current/verify/bin/python" ]]; then
-    log "No verifier installed - run the update from the console once (it installs one)."
+    log "No verifier installed - nothing changed."
     return 1
   fi
   mkdir -p "$RELEASES"

@@ -401,7 +401,6 @@ class ComdirectAdapter(BrokerAdapter):
         CredentialField("iban", "IBAN des Girokontos", help="Leer lassen, wenn du nur ein Girokonto hast."),
     ]
     reports_positions = True
-    own_tax_backfill = True
 
     # Replaced in tests with an httpx.MockTransport.
     transport: ClassVar[httpx.BaseTransport | None] = None

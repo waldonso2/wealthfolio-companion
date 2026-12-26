@@ -254,7 +254,7 @@ ABOUT_LINKS = {
     "docs": f"{updates.REPO}#readme",
     "security": f"{updates.REPO}/blob/main/SECURITY.md",
     "license": f"{updates.REPO}/blob/main/LICENSE",
-    "issues": "https://github.com/waldonso2/wealthfolio-importer-addon/issues/new",
+    "issues": "https://github.com/waldonso2/wealthfolio-companion/issues/new",
     "pytr": "https://github.com/pytr-org/pytr",
     "fints": "https://github.com/raphaelm/python-fints",
     "sc": "https://github.com/ScalableCapital/scalable-cli",
