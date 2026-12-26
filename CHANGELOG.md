@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0b22
+
+A clean-up release: what only served earlier versions is gone.
+
+- **Transfer rules and the duplicate finder are removed** (both pages were hidden already). A transfer rule set up before is no longer applied: a matching outgoing payment is booked as a withdrawal from now on.
+- **No more upgrade paths from old installations:** data migrations of earlier versions, the clean-up of removed brokers, an own FinTS product ID, the update of containers from before 0.1.0a5 and the notice script for Wealthfolio Broker Sync. Updating from 0.1.0b21 works as usual.
+- **The command `rotate-key` is removed**; only the old upgrade used it.
+- **Texts:** unused translations are gone, and *Report a problem* leads to this repository's issues.
+
 ## 0.1.0b21
 
 - **Failures that were silent are now in the log:** unreadable FinTS bank parameters, a skipped depot-transaction fetch, an unreadable TAN requirement and an X-Ray addon entry that could not be deleted. What the service does is unchanged.
