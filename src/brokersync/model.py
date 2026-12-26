@@ -103,8 +103,7 @@ class Transaction:
     tax: Decimal = Decimal(0)
     # The broker's own type text, e.g. "Kauf", "Sparplan" - for comments.
     label: str = ""
-    # Bank transactions: counterparty and purpose text - for comments and
-    # transfer patterns.
+    # Bank transactions: counterparty and purpose text - for comments.
     counterparty: str = ""
     counterparty_iban: str = ""
     text: str = ""

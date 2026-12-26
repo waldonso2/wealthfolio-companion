@@ -1,7 +1,7 @@
 """Start a broker over: delete every activity the sync booked for it and forget its sync state.
 
-Used when a broker's booking rules change (comdirect 0.7.0 books only the depot,
-no longer the giro account): the next run fetches everything from the start
+Used when a broker's booking rules change (e.g. comdirect books only the depot or the
+giro account too): the next run fetches everything from the start
 date again and books it with the current rules. Only activities carrying the
 sync's own ``[SYNC <broker>:…]`` reference in the broker's two accounts are
 deleted - CSV/PDF imports and activities entered by hand stay. The user

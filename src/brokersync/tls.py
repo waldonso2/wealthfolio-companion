@@ -128,7 +128,7 @@ def _ensure_ca(directory: Path, names: list[str], ips: list[str]
     permitted = _permitted(names, ips)
     if ca_file.exists() and ca_key_file.exists():
         ca = x509.load_pem_x509_certificate(ca_file.read_bytes())
-        # A CA of an older version may sign the whole home network: replaced (#92), as is one for other names.
+        # A CA permitted for other names or addresses than these is replaced (#92).
         if (ca.not_valid_after_utc - datetime.now(UTC) > timedelta(days=CA_RENEW_DAYS)
                 and _constraints(ca) == set(permitted)):
             ca_key = serialization.load_pem_private_key(ca_key_file.read_bytes(), None)

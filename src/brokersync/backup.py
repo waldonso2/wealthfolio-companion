@@ -27,7 +27,7 @@ from .sync import run_lock
 UI_LOCK = "ui.lock"
 MAX_FILE = 512 * 1024 * 1024
 # Lock files, leftovers of an interrupted write, earlier restores: not part of a backup. Never the key either
-# (``secret.key`` of a development setup or an installation before 0.9.0).
+# (``secret.key`` of a development setup).
 SKIP = re.compile(r"(\.lock|\.tmp|\.rekey|-journal|-wal|-shm)$|^before-restore-|^\.|^secret\.key$")
 MEMBER = re.compile(r"^(?:\./)?data/([^/]+)$")
 

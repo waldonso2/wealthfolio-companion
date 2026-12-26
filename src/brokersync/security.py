@@ -1,6 +1,6 @@
 """How the service protects what it stores: the checks on the page Sicherheit,
-the master passphrase (set, change, remove) and the migration of data from
-versions before 0.9.0 (``wealthfolio-companion migrate``, run by ``deploy/setup.sh``).
+the master passphrase (set, change, remove) and the setup of a new install
+(``wealthfolio-companion migrate``, run by ``deploy/setup.sh``).
 """
 
 from __future__ import annotations
@@ -8,7 +8,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
 import shutil
 import stat
 from dataclasses import dataclass, field
@@ -21,7 +20,7 @@ from .sync import run_lock
 from .vault import Vault
 from .web.i18n import N_
 
-PLAINTEXT_LEFTOVERS = ("config.json", "secret.key")
+PLAINTEXT_LEFTOVERS = ("secret.key",)
 
 
 @dataclass
@@ -163,9 +162,9 @@ def change_passphrase(data_dir: Path, new: str | None) -> None:
         recover(d, locked=True)
         new_key, ring = crypto.new_passphrase_key(d, new)
         pkey = ring.pop("_pkey", None)
-        _stage_data_tier(d, new_key, crypto.host_key(d), ring)
+        _stage_data_tier(d, new_key, ring)
         # The journal is the switch: from here on the new files win, even after a crash.
-        _write_journal(d, "passphrase", b"")
+        _write_journal(d)
         _swap_staged(d)
         crypto.cache_pkey(d, bytes.fromhex(pkey) if pkey else None)
 
@@ -173,17 +172,16 @@ def change_passphrase(data_dir: Path, new: str | None) -> None:
 # ── re-encryption: staged next to the old files, one switch, recovery (#91) ──
 JOURNAL = "rekey.json"
 STAGED = ".rekey"
-DATA_TIER = ("secrets.enc", "config.enc", "notify.enc", "keyring.json")
 
 
-def _stage_data_tier(d: Path, new_data: bytes, new_host: bytes, ring: dict) -> None:
+def _stage_data_tier(d: Path, new_data: bytes, ring: dict) -> None:
     """Write every file of the data tier, re-encrypted, as ``<name>.rekey`` - the old ones stay untouched;
     ``state.db`` is re-encrypted as a copy, never in place."""
     old_data = crypto.data_key(d)
     if (d / "secrets.enc").exists():
         crypto.write_atomic(d / f"secrets.enc{STAGED}",
                             crypto.seal(new_data, json.dumps(Vault(d).load()).encode(), "secrets"))
-    config_blob, notify_blob = config_mod.sealed(config_mod.load(d), new_data, new_host)
+    config_blob, notify_blob = config_mod.sealed(config_mod.load(d), new_data, crypto.host_key(d))
     crypto.write_atomic(d / f"config.enc{STAGED}", config_blob)
     crypto.write_atomic(d / f"notify.enc{STAGED}", notify_blob)
     db = d / "state.db"
@@ -196,9 +194,9 @@ def _stage_data_tier(d: Path, new_data: bytes, new_host: bytes, ring: dict) -> N
     crypto.write_atomic(d / f"keyring.json{STAGED}", json.dumps(ring, indent=2).encode())
 
 
-def _write_journal(d: Path, kind: str, check: bytes) -> None:
+def _write_journal(d: Path) -> None:
     crypto.fsync_dir(d)  # the staged files' renames are on disk before the journal can say they exist
-    crypto.write_atomic(d / JOURNAL, json.dumps({"kind": kind, "check": check.hex()}).encode())
+    crypto.write_atomic(d / JOURNAL, b"{}")
 
 
 def _swap_staged(d: Path) -> None:
@@ -216,9 +214,7 @@ def recover(data_dir: Path, *, locked: bool = False) -> str:
     """Finish or undo a re-encryption a crash interrupted; run before anything reads the data tier.
 
     Without a journal, staged files are leftovers of an attempt that never reached its switch: removed.
-    A passphrase change switched when it wrote its journal: finished. A new host key switches when
-    ``deploy/setup.sh`` stores the key - the journal's check value tells whether the key in use is the new
-    one (finished) or still the old one (undone). Returns what was done ("" for nothing)."""
+    With one, the passphrase change had switched: finished. Returns what was done ("" for nothing)."""
     d = Path(data_dir)
     staged = list(d.glob(f"*{STAGED}"))
     journal = d / JOURNAL
@@ -229,22 +225,8 @@ def recover(data_dir: Path, *, locked: bool = False) -> str:
             for f in d.glob(f"*{STAGED}"):
                 f.unlink()
             return "undone"
-        entry = json.loads(journal.read_text())
-        if entry["kind"] == "host" and not _opens(crypto.host_key(d), bytes.fromhex(entry["check"])):
-            for f in d.glob(f"*{STAGED}"):
-                f.unlink()
-            journal.unlink()
-            return "undone"
         _swap_staged(d)
         return "finished"
-
-
-def _opens(key: bytes, check: bytes) -> bool:
-    try:
-        crypto.unseal(key, check, "rekey check")
-        return True
-    except Exception:
-        return False
 
 
 def _new_install(cfg: config_mod.Config, english: bool = True) -> None:
@@ -253,48 +235,16 @@ def _new_install(cfg: config_mod.Config, english: bool = True) -> None:
         cfg.ui_language = "en"
 
 
-def migrate(data_dir: Path) -> list[str]:
-    """Bring the data of an older version up to date (run by deploy/setup.sh); returns what was done."""
+def migrate(data_dir: Path) -> None:
+    """Set up a new install's settings and keep the data's file modes tight (run by deploy/setup.sh)."""
     d = Path(data_dir)
-    done = []
-    if (d / "secrets.enc").exists() and not crypto.is_sealed((d / "secrets.enc").read_bytes()):
-        Vault(d).load()
-        done.append("Zugangsdaten mit AES-256-GCM neu verschlüsselt")
-    if (d / "config.json").exists():
-        config_mod.load(d)
-        done.append("Einstellungen verschlüsselt")
-    if state_mod.ENCRYPTED and state_mod.is_plain(d / "state.db"):
-        state_mod.State(d).close()
-        done.append("Sync-Datenbank mit SQLCipher verschlüsselt")
     if crypto.is_locked(d):
-        return done
+        return
     if not (d / "config.enc").exists():  # a new install: every service of the page Dienste starts off (#145)
         # An install whose password exists but whose config was never saved keeps its language.
         config_mod.update(d, lambda cfg: _new_install(cfg, english=not (d / "secrets.enc").exists()))
-    m = re.fullmatch(r"http://([^/:]+):8090", config_mod.load(d).public_url or "")
-    if m:
-        config_mod.update(d, lambda cfg: setattr(cfg, "public_url", f"https://{m.group(1)}:8443"))
-        done.append("Adresse für Links auf HTTPS umgestellt")
     for f in [d] + [p for p in d.glob("*") if p.is_file()]:
         mode = stat.S_IMODE(f.stat().st_mode)
         want = 0o700 if f.is_dir() else 0o600
         if mode & 0o077:
             os.chmod(f, want)
-    return done
-
-
-def rotate_host_key(data_dir: Path, material: bytes) -> None:
-    """Re-encrypt everything for a new host key (``deploy/setup.sh`` hands it over).
-
-    The new files are only staged next to the old ones: the switch is the key itself. ``setup.sh``
-    stores it after this returned, then ``wealthfolio-companion recover`` swaps the files in - and so does every
-    start of the service if anything stopped in between (``recover``). Until the key is stored the old
-    one keeps opening everything."""
-    d = Path(data_dir)
-    if len(material) < 32:
-        raise ValueError("Der neue Schlüssel ist zu kurz.")
-    with run_lock(d, wait=30), crypto.file_lock(d, "secrets.lock"):
-        recover(d, locked=True)
-        new_host, new_data, ring = crypto.keys_for_new_host_key(d, material)
-        _stage_data_tier(d, new_data, new_host, ring)
-        _write_journal(d, "host", crypto.seal(new_host, b"rekey", "rekey check"))

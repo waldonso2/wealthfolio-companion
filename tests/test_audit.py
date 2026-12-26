@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal as D
 
 from brokersync import audit
-from brokersync.mapping import Accounts, TransferPattern, to_activities
+from brokersync.mapping import Accounts, to_activities
 from brokersync.model import Kind, Transaction
 from brokersync.wealthfolio import WealthfolioClient
 
@@ -16,10 +16,10 @@ ACC = Accounts("acc-cash", "acc-depot")
 WHEN = datetime(2026, 3, 2, 10, tzinfo=UTC)
 
 
-def book(wf, *txs, patterns=()):
+def book(wf, *txs):
     client = WealthfolioClient("http://wf", PASSWORD, transport=wf.transport())
     for tx in txs:
-        for p in to_activities(tx, "scalable", ACC, patterns=list(patterns)):
+        for p in to_activities(tx, "scalable", ACC):
             client.create_activity(p)
     return client
 
@@ -37,7 +37,6 @@ def everything(wf):
         trade("v", Kind.DIVIDEND, "105", 4, shares=D(3), gross=D(100), tax=D(-5)),
         trade("p", Kind.BUY, "50", 5, shares=D("0.5"), gross=D(50), bonus_funded=True),
         Transaction("w", Kind.WITHDRAWAL, WHEN.replace(day=6), "EUR", D("100"), text="Sparkonto"),
-        patterns=[TransferPattern("Sparkonto", keyword="Sparkonto", destination_account_id="acc-old")],
     )
 
 

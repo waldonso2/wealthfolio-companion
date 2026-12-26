@@ -1,13 +1,11 @@
 """Settings, encrypted like everything else (``brokersync.crypto``).
 
 - ``<data>/config.enc`` (data tier): Wealthfolio address, brokers, accounts,
-  security mappings, transfer patterns (own IBANs), logos on/off.
+  security mappings, logos on/off.
 - ``<data>/notify.enc`` (host tier): ntfy server, topic and token and the UI's
   address for links - so a locked service can still say it is locked.
 
-Users never edit these files: the web UI writes them. ``config.json`` of
-versions before 0.9.0 (and the ntfy token from the vault) are moved in on the
-first read. Passwords and broker credentials live in the vault.
+Users never edit these files: the web UI writes them. Passwords and broker credentials live in the vault.
 """
 
 from __future__ import annotations
@@ -60,15 +58,8 @@ class Config:
     brokers: dict[str, BrokerConfig] = field(default_factory=dict)
     # ISIN -> {"symbol", "exchangeMic", "name"}: the user's own ticker for a security.
     security_mappings: dict[str, dict] = field(default_factory=dict)
-    # Outbound bank transfers to own accounts:
-    # [{"label", "iban", "keyword", "destinationAccountId"}]. A matched outbound
-    # transfer is booked as TRANSFER_OUT (plus TRANSFER_IN on the destination
-    # account, if one is set) instead of a withdrawal.
-    transfer_patterns: list[dict] = field(default_factory=list)
     # Logos from logo.dev by ISIN after every run (brokersync.logos); the key lives in the vault.
     logos_enabled: bool = False
-    # Unused since X-Ray fetches iShares' lists always (#144); kept so configs saved before still load.
-    lookthrough_enabled: bool = False
     # Write the funds' countries and sectors into Wealthfolio's taxonomies (replaces only Yahoo's AUTO values).
     lookthrough_write: bool = False
     # With the taxonomies service on: ask ESMA's FIRDS (the ISIN only) for the asset class of a position that has none
@@ -92,26 +83,22 @@ class Config:
     ui_language: str = "de"
     ui_font: str = ""
     ui_scheme: str = "system"
-    # Page Dienste (#145): what the sync writes into Wealthfolio besides the flags above (``SERVICES``). None: set
-    # up before the page existed - all of it on, as it ran; a new install starts with {} (``security.migrate``).
-    services: dict[str, bool] | None = None
+    # Page Dienste (#145): what the sync writes into Wealthfolio besides the flags above (``SERVICES``). A new
+    # install starts with {} (``security.migrate``).
+    services: dict[str, bool] = field(default_factory=lambda: {"sync": True, "isin": True, "spending": True,
+                                                               "xray": False})
 
     def service(self, key: str) -> bool:
         """Whether the service ``key`` of the page *Dienste* is on."""
         if key in _FLAGS:
             return bool(getattr(self, _FLAGS[key]))
-        if self.services is None:
-            return key not in NEW_SERVICES  # set up before the page: what ran stays on, what is new starts off
         return self.services.get(key, False)
 
     def set_service(self, key: str, on: bool) -> None:
         if key in _FLAGS:
             setattr(self, _FLAGS[key], on)
             return
-        services = ({k: k not in NEW_SERVICES for k in SERVICES} if self.services is None
-                    else dict(self.services))
-        services[key] = on
-        self.services = services
+        self.services = {**self.services, key: on}
 
     @property
     def safe_mode(self) -> bool:
@@ -123,8 +110,6 @@ class Config:
 
 # The services of the page *Dienste* without a flag of their own (#145), and those that have one.
 SERVICES = ("sync", "isin", "spending", "xray")
-# Services that came after the page: off for an installation set up before it too.
-NEW_SERVICES = ("xray",)
 _FLAGS = {"taxonomies": "lookthrough_write", "logos": "logos_enabled"}
 
 # The host tier (notify.enc): readable while the data is locked - ntfy and the automatic update.
@@ -141,17 +126,12 @@ def _read(path: Path, key: bytes, purpose: str) -> dict:
 def load_notify(directory: Path) -> Config:
     """Only the ntfy settings - readable while the service is locked."""
     d = Path(directory)
-    if not (d / "notify.enc").exists() and (d / "config.json").exists():
-        raw = json.loads((d / "config.json").read_text())
-        return Config(**{k: raw[k] for k in NOTIFY_FIELDS if k in raw})
     raw = _read(d / "notify.enc", crypto.host_key(d), "notify")
     return Config(**{k: raw[k] for k in NOTIFY_FIELDS if k in raw})
 
 
 def load(directory: Path) -> Config:
     d = Path(directory)
-    if (d / "config.json").exists():
-        _migrate(d)
     raw = _read(d / "config.enc", crypto.data_key(d), "config")
     raw.update(_read(d / "notify.enc", crypto.host_key(d), "notify"))
     brokers = {k: BrokerConfig(**v) for k, v in raw.pop("brokers", {}).items()}
@@ -179,8 +159,6 @@ def update(directory: Path, change: Callable[[Config], None]) -> Config:
     """Read, change and write back under the lock (#117): two changes at once (two tabs, the timer's clean-up)
     both stay. Check the user's input before, ``change`` only applies it."""
     d = Path(directory)
-    if (d / "config.json").exists():
-        _migrate(d)  # takes the lock itself (save)
     with crypto.file_lock(d, "secrets.lock"):
         cfg = load(d)
         change(cfg)
@@ -192,22 +170,3 @@ def _write(d: Path, cfg: Config, key: bytes | None = None) -> None:
     config_blob, notify_blob = sealed(cfg, key or crypto.data_key(d), crypto.host_key(d))
     crypto.write_atomic(d / "config.enc", config_blob)
     crypto.write_atomic(d / "notify.enc", notify_blob)
-
-
-def _migrate(d: Path) -> None:
-    """config.json (before 0.9.0) → config.enc + notify.enc; the ntfy token comes out of the vault."""
-    from .vault import Vault
-
-    with crypto.file_lock(d, "config.lock"):
-        if not (d / "config.json").exists():
-            return
-        raw = json.loads((d / "config.json").read_text())
-        brokers = {k: BrokerConfig(**v) for k, v in raw.pop("brokers", {}).items()}
-        known = Config.__dataclass_fields__
-        cfg = Config(brokers=brokers, **{k: v for k, v in raw.items() if k in known})
-        vault = Vault(d)
-        cfg.ntfy_token = cfg.ntfy_token or vault.load().get("ntfy_token") or ""
-        save(d, cfg)
-        if "ntfy_token" in vault.load():
-            vault.update(lambda v: v.pop("ntfy_token", None))
-        (d / "config.json").unlink()

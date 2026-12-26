@@ -94,7 +94,6 @@ class Box:
         environ = {"PATH": "/usr/bin:/bin", "LOG": str(self.log), "SERVE": str(self.serve), "HEALTH": "ok",
                    "COMPANION_BASE": str(self.base), "COMPANION_UPDATE_LOCK": str(self.lock),
                    "COMPANION_HEALTH_TIMEOUT": "0", "COMPANION_VERSION_FILE": str(self.tmp / "installed"),
-                   "COMPANION_UPDATE_ENTRY": str(self.tmp / "update"), "COMPANION_UPDATER": str(self.tmp / "cu"),
                    **env}
         return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True)
 
@@ -264,22 +263,3 @@ def test_the_pending_file_is_never_evaluated(box):
     result = box.run("recover")
     assert result.returncode == 0
     assert "Nothing to go back to" in result.stderr and not Path("/tmp/owned").exists()
-
-
-def test_install_from_an_installation_before_the_release_layout(box):
-    """ct/'s one-time bootstrap: real app/ and venv/ directories become releases/legacy, and come back on failure."""
-    (box.base / "data").mkdir()
-    for d in ("app", "venv/bin"):
-        (box.base / d).mkdir(parents=True)
-    (box.base / "app" / "version").write_text("0.0.9\n")
-    (box.base / "app" / "deploy").mkdir()
-    (box.base / "app" / "deploy" / "setup.sh").write_text('echo "legacy setup" >>"$LOG"\n')
-    _publish(box.serve, "0.2.0")
-    result = box.run(f'fetch_release 0.2.0 "{box.tmp / "dl"}" {box.verifier} x && '
-                     f'main --deploy "{box.tmp / "dl" / "app"}" 0.2.0', HEALTH="bad")
-    assert result.returncode == 1
-    assert not (box.base / "app").is_symlink() and box.current() == "0.0.9" and "legacy setup" in box.calls()
-    result = box.run(f'main --deploy "{box.tmp / "dl" / "app"}" 0.2.0')
-    assert result.returncode == 0, result.stderr
-    assert (box.base / "app").is_symlink() and box.current() == "0.2.0"
-    assert not (box.base / "releases" / "legacy").exists()

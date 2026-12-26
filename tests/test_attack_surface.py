@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from brokersync import config as config_mod
 from brokersync import logos
 from brokersync.vault import Vault
-from brokersync.web.routes import HIDDEN, ROUTERS
+from brokersync.web.routes import ROUTERS
 from brokersync.web.routes.services import NAMES
 
 from .helpers import PASSWORD, first_password
@@ -33,7 +33,7 @@ NO_CSRF = {"/login"}
 def routes() -> list[tuple[str, str]]:
     """(method, path) of every route of every router, the hidden pages too; path parameters filled in."""
     out = []
-    for router in ROUTERS + HIDDEN:
+    for router in ROUTERS:
         for route in router.routes:
             for method in sorted(route.methods):
                 if "{key}" in route.path and route.path.startswith("/services/"):
@@ -63,7 +63,7 @@ def test_only_get_and_post_exist():
     assert {m for m, _ in routes()} == {"GET", "POST"}
 
 
-def test_every_route_but_the_allow_list_needs_a_login(tmp_path, hidden_pages):
+def test_every_route_but_the_allow_list_needs_a_login(tmp_path):
     client, _, _ = make(tmp_path)
     first_password(client)
     anonymous = TestClient(client.app, base_url="http://sync.local:8090")
@@ -77,7 +77,7 @@ def test_every_route_but_the_allow_list_needs_a_login(tmp_path, hidden_pages):
     assert anonymous.get("/", follow_redirects=False).headers["location"] == "/login"
 
 
-def test_only_the_allow_list_opens_without_a_login(tmp_path, hidden_pages):
+def test_only_the_allow_list_opens_without_a_login(tmp_path):
     # Before the first password the login check sends everything to /setup-password - except what it lets
     # through: that set must be exactly the allow-list, so a new public route fails here until added on purpose.
     client, _, _ = make(tmp_path)
@@ -90,7 +90,7 @@ def test_only_the_allow_list_opens_without_a_login(tmp_path, hidden_pages):
 
 
 @pytest.mark.parametrize("token", [None, "forged"])
-def test_every_post_needs_the_csrf_token_and_changes_nothing_without_it(tmp_path, hidden_pages, token):
+def test_every_post_needs_the_csrf_token_and_changes_nothing_without_it(tmp_path, token):
     client, _, _ = make(tmp_path)
     first_password(client)
     csrf(client, "/")  # a token in this session: the forged one is compared, not just missing

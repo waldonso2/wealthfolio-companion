@@ -71,7 +71,7 @@ def create_app(data_dir: Path, *, wealthfolio=None, adapters: dict[str, type[Bro
                                      run_in_thread=run_in_thread, secure=secure, gate=gate, throttle=throttle,
                                      logo_source=logo_source)
     if not crypto.is_locked(data_dir):
-        gate.app()  # build it now: start-up work (retired brokers) and errors show at start, not on a first visit
+        gate.app()  # build it now: start-up work and errors show at start, not on a first visit
     return gate
 
 

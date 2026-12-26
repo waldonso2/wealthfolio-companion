@@ -9,7 +9,7 @@ pre-import check (``reconcile.ts``), but against the live accounts.
   holdings on the securities account, matched by the asset the ISIN is booked
   under (learned from its trades, ``brokersync.assets``), else by symbol.
 - **A "$CASH" position** on either account: a transfer booked as a securities
-  transfer of a cash placeholder, which moved no money (``brokersync.repair``).
+  transfer of a cash placeholder, which moved no money.
 
 Wealthfolio recalculates holdings in the background after new activities, so
 a single deviation right after a sync may be a recalculation in progress; the

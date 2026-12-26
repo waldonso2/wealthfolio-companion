@@ -1,5 +1,5 @@
 """Sessions of the UI (#96), forms that keep their input (#103), background jobs and progress (#104), tables
-(#105), transfer patterns while saved (#84), the config under its lock (#117)."""
+(#105), the config under its lock (#117)."""
 
 import re
 import threading
@@ -206,20 +206,6 @@ def test_tables_are_semantic():
             assert "<thead>" in table and "<tbody>" in table and "<caption" in table, f.name
             assert "<th>" not in table and "<th></th>" not in table, f.name
     assert "_('auswählen')" not in (templates / "check.html").read_text()
-
-
-def test_transfer_patterns_are_listed_while_saved(tmp_path):
-    client, _, _ = make(tmp_path)
-    first_password(client)
-    assert 'href="/transfers"' not in client.get("/settings").text
-    config_mod.update(tmp_path, lambda c: c.transfer_patterns.append({"label": "Tagesgeld", "iban": "",
-                                                                       "keyword": "Spar", "destinationAccountId": ""}))
-    page = client.get("/settings").text
-    assert 'href="/transfers"' in page
-    page = client.get("/transfers").text
-    assert "Tagesgeld" in page
-    client.post("/transfers", data={"csrf": csrf(client, "/transfers"), "delete": "0"})
-    assert config_mod.load(tmp_path).transfer_patterns == []
 
 
 def test_two_config_changes_at_once_both_stay(tmp_path):

@@ -17,8 +17,7 @@ Where the host key comes from, in this order:
    encrypted with ``systemd-creds``; or ``LoadCredential=`` from a root-only file
    where systemd-creds can't encrypt). The service user can't read the source.
 2. ``$COMPANION_KEY_FILE``.
-3. ``data/secret.key`` - only for development and tests, and for an
-   installation not migrated yet (``deploy/setup.sh`` moves it out).
+3. ``data/secret.key`` - only for development and tests.
 
 Files are AES-256-GCM: ``MAGIC | nonce (12) | ciphertext+tag``; the file's
 purpose is authenticated data, so a file can't be swapped for another.
@@ -109,17 +108,12 @@ def _host_material(data_dir: Path) -> bytes:
     return material
 
 
-def legacy_fernet_key(data_dir: Path) -> bytes:
-    """The host key as Fernet key: versions before 0.9.0 encrypted ``secrets.enc`` with it directly."""
-    return _host_material(data_dir)
-
-
 def _hkdf(material: bytes, info: str) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info.encode()).derive(material)
 
 
-def host_key(data_dir: Path, material: bytes | None = None) -> bytes:
-    return _hkdf(material or _host_material(data_dir), "brokersync host v1")
+def host_key(data_dir: Path) -> bytes:
+    return _hkdf(_host_material(data_dir), "brokersync host v1")
 
 
 # ── keyring and passphrase ──────────────────────────────────────────────────
@@ -183,8 +177,8 @@ def _argon2(passphrase: str, salt: bytes, params: dict) -> bytes:
                            type=Type.ID)
 
 
-def _data_key(data_dir: Path, pkey: bytes | None, material: bytes | None = None) -> bytes:
-    return _hkdf((material or _host_material(data_dir)) + (pkey or b""), "brokersync data v1")
+def _data_key(data_dir: Path, pkey: bytes | None) -> bytes:
+    return _hkdf(_host_material(data_dir) + (pkey or b""), "brokersync data v1")
 
 
 def _check_blob(key: bytes) -> str:
@@ -209,8 +203,7 @@ def data_key(data_dir: Path) -> bytes:
         return _data_key(data_dir, None)
     pkey = _cached_pkey(data_dir)
     key = _data_key(data_dir, pkey) if pkey is not None else None
-    # A stale or planted unlock cache (another passphrase) is no key (#134 L6): locked until unlocked anew. The
-    # cache stays: with another host key (a rotation not yet stored) it is still the right one.
+    # A stale or planted unlock cache (another passphrase) is no key (#134 L6): locked until unlocked anew.
     if key is None or not _check_ok(key, ring["passphrase"]["check"]):
         raise Locked("Der Dienst ist gesperrt: Bitte in der Weboberfläche die Master-Passphrase eingeben.")
     return key
@@ -241,20 +234,6 @@ def unlock(data_dir: Path, passphrase: str) -> bool:
         return False
     _cache_pkey(data_dir, pkey)
     return True
-
-
-def keys_for_new_host_key(data_dir: Path, material: bytes) -> tuple[bytes, bytes, dict]:
-    """Host key, data key and keyring for a new host key (the passphrase, if set, stays; must be unlocked)."""
-    ring = keyring(data_dir)
-    pkey = None
-    if ring.get("passphrase"):
-        pkey = _cached_pkey(data_dir)
-        if pkey is None:
-            raise Locked("Der Dienst ist gesperrt: Bitte erst in der Weboberfläche entsperren.")
-    data = _data_key(data_dir, pkey, material)
-    if ring.get("passphrase"):
-        ring = {**ring, "passphrase": {**ring["passphrase"], "check": _check_blob(data)}}
-    return host_key(data_dir, material), data, ring
 
 
 def lock(data_dir: Path) -> None:

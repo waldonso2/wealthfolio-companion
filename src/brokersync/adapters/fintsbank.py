@@ -7,7 +7,7 @@ they count as incomplete (no ``reports_positions``) until a bank is confirmed.
 
 A few fixed slots, so a user can set up several banks: every key (config, vault, state,
 ``[SYNC <key>:…]`` references) stays the same for good. Never remove a slot that may be in
-use - ``retired`` would have to clean it up.
+use - its data would be left behind.
 """
 
 from __future__ import annotations

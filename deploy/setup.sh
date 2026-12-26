@@ -3,9 +3,9 @@
 #   setup.sh build       the release's venv ($COMPANION_VENV) from its tree ($COMPANION_APP) and Scalable's CLI -
 #                        before the switch, while the running version stays untouched
 #   setup.sh configure   after the switch (app/ and venv/ point to the new release): user, key, certificate, units,
-#                        commands, data migration. Idempotent.
+#                        commands, the data's settings and file modes. Idempotent.
 # Keeps the service's key outside data/ (/etc/wealthfolio-companion, encrypted with systemd-creds where possible),
-# creates the TLS certificate and brings the data of older versions up to date (all of it encrypted).
+# and creates the TLS certificate.
 set -euo pipefail
 # The program (venv, app, bin) must be readable by the service user, whoever calls this: the console's root
 # has 022, a systemd unit may have less. Secrets get their modes explicitly (mktemp, chmod, install -m).
@@ -95,15 +95,10 @@ store_key() {
 
 # The service's key: never in data/. Encrypted with systemd-creds (bound to this
 # container's host key), or root-only where systemd-creds can't encrypt; systemd
-# hands it to the services at start. An installation before 0.9.0 keeps its key.
+# hands it to the services at start.
 if [[ ! -f "$ETC/key.cred" && ! -f "$ETC/secret.key" ]]; then
   KEY_TMP="$(mktemp -p "$ETC")"
-  if [[ -f "$BASE/data/secret.key" ]]; then
-    cat "$BASE/data/secret.key" >"$KEY_TMP"
-  else
-    new_key >"$KEY_TMP"
-    touch "$ETC/key-rotated" # a new installation: the key has never been anywhere else
-  fi
+  new_key >"$KEY_TMP"
   store_key "$KEY_TMP" "" || true
   remove "$KEY_TMP"
 fi
@@ -145,10 +140,6 @@ install -m 755 "$APP/deploy/companion-reset-password" /usr/local/bin/companion-r
 install -m 755 "$APP/deploy/companion-autoupdate" /usr/local/bin/companion-autoupdate
 install -m 755 "$APP/deploy/companion-update" /usr/local/bin/companion-update
 # `update` in the console runs the installed, verified updater - not the engine's script from a branch (#146).
-# The engine's entry point is kept for going back to a version from before (companion-update's rollback).
-if [[ -f /usr/bin/update ]] && ! grep -q companion-update /usr/bin/update; then
-  cp -p /usr/bin/update /usr/bin/update.engine
-fi
 UPDATE_TMP="$(mktemp /usr/bin/.update.XXXXXX)"
 printf '#!/usr/bin/env bash\n# Written by Wealthfolio Companion (deploy/setup.sh): the installed, verified updater.\nexec /usr/local/bin/companion-update "$@"\n' >"$UPDATE_TMP"
 chmod 755 "$UPDATE_TMP"
@@ -161,50 +152,9 @@ systemctl enable -q --now wealthfolio-companion-update.timer || true
 # At boot: undoes an update a power cut interrupted (only runs while update-pending exists).
 systemctl enable -q wealthfolio-companion-update-recover.service || true
 
-# Data of older versions: credentials, settings and database encrypted with the
-# key that now lives outside data/. Only then the old key file goes.
-if timeout 900 /usr/local/bin/companion-cli migrate; then
-  if [[ -f "$BASE/data/secret.key" ]]; then
-    remove "$BASE/data/secret.key"
-  fi
-  # Once: a fresh key. Up to 0.9.0 the key of data/secret.key was moved to $ETC, not replaced, so
-  # backups of older versions (and old Proxmox backups) still held a key that opens the current data.
-  if [[ ! -f "$ETC/key-rotated" ]]; then
-    NEW_KEY="$(mktemp -p "$ETC")"
-    new_key >"$NEW_KEY"
-    STAGED="$(store_key "$NEW_KEY" .new)"
-    if timeout 900 /usr/local/bin/companion-cli rotate-key <"$NEW_KEY"; then
-      # Storing the key is the switch: rotate-key only staged the re-encrypted files, recover swaps them
-      # in (every start of the service does too, should anything stop in between).
-      mv -f "$STAGED" "${STAGED%.new}"
-      timeout 900 /usr/local/bin/companion-cli recover
-      touch "$ETC/key-rotated"
-      echo "New key: everything re-encrypted; copies of the old key no longer open the data." >&2
-    else
-      remove "$STAGED"
-      timeout 900 /usr/local/bin/companion-cli recover || true # drops what a failed attempt staged
-      echo "Warning: the key was not replaced (locked by the master passphrase? unlock and run update again)." >&2
-    fi
-    remove "$NEW_KEY"
-  fi
-  # Backups of older versions hold the key next to the data: replace them by one of the encrypted data.
-  # (grep reads the whole listing: with -q it would stop early, tar would get SIGPIPE and pipefail say no.)
-  replaced=0
-  for f in "$BASE"/backup-*.tar.gz; do
-    [[ -e "$f" ]] || continue
-    if tar -tzf "$f" 2>/dev/null | grep -x 'data/secret.key' >/dev/null; then
-      rm -f "$f"
-      replaced=1
-    fi
-  done
-  if [[ "$replaced" == 1 ]]; then
-    BACKUP="$BASE/backup-$(date +%Y%m%d-%H%M%S)-encrypted.tar.gz"
-    (umask 077 && tar -czf "$BACKUP" -C "$BASE" data)
-    echo "Older backups held the key next to the data; replaced by $BACKUP (encrypted data only)." >&2
-  fi
-else
-  echo "Warning: bringing the data up to date failed - see above. The previous key stays in place." >&2
-fi
+# The settings of a new installation and the file modes of the data.
+timeout 900 /usr/local/bin/companion-cli migrate ||
+  echo "Warning: setting up the data failed - see above." >&2
 chown -R "$USER_NAME:$USER_NAME" "$BASE/data"
 chmod -R u=rwX,go= "$BASE/data"
 }

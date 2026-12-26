@@ -11,8 +11,7 @@ from brokersync import config as config_mod
 from brokersync.adapters import fints as fints_mod
 from brokersync.adapters.base import AdapterError, AuthRequired
 from brokersync.adapters.dkb import DkbAdapter
-from brokersync.mapping import Accounts, TransferPattern, to_activities
-from brokersync.model import Kind
+from brokersync.mapping import Accounts
 from brokersync.sync import UNMATCHED_SECURITIES, Syncer
 from brokersync.vault import Vault
 from brokersync.wealthfolio import WealthfolioClient
@@ -23,7 +22,7 @@ from .helpers import first_password
 from .test_sync import RecordingNotifier
 
 RECORDING = json.loads((Path(__file__).parent / "contract" / "dkb" / "giro.json").read_text())["recording"]
-CREDS = {"username": "max", "pin": "1234", "product_id": "TESTPRODUCT", "iban": ""}
+CREDS = {"username": "max", "pin": "1234", "iban": ""}
 
 
 @pytest.fixture
@@ -33,7 +32,7 @@ def fake(monkeypatch):
 
     def factory(blz, user, pin, server, product_id, data):
         assert (blz, server) == ("12030000", "https://fints.dkb.de/fints")
-        assert product_id in ("TESTPRODUCT", fints_mod.product_id())  # the web form stores none: built in
+        assert product_id == fints_mod.product_id()
         return FakeFinTS(RECORDING, **opts)
 
     monkeypatch.setattr(DkbAdapter, "client_factory", staticmethod(factory))
@@ -96,33 +95,12 @@ def test_iban_selects_the_account(fake):
         a.get_transactions(None)
 
 
-def test_outbound_transfer_to_an_own_account_is_an_internal_transfer():
-    txs = DkbAdapter.replay(RECORDING).get_transactions(datetime(2026, 8, 1, tzinfo=UTC))
-    savings = next(t for t in txs if t.counterparty_iban == "DE75512108001245126199")
-    pattern = TransferPattern("Trade Republic", iban="DE75512108001245126199", destination_account_id="tr-cash")
-    acts = to_activities(savings, "dkb", Accounts("dkb-cash", "dkb-depot"), patterns=[pattern])
-    assert [(a["accountId"], a["activityType"], a["amount"]) for a in acts] == [
-        ("dkb-cash", "TRANSFER_OUT", "500"), ("tr-cash", "TRANSFER_IN", "500")]
-    assert acts[0]["sourceGroupId"] == acts[1]["sourceGroupId"]
-    assert acts[0]["comment"].startswith("-> Trade Republic: Sparrate September (Erika Mustermann)")
-    # Without a pattern: spending.
-    plain = to_activities(savings, "dkb", Accounts("dkb-cash", "dkb-depot"))
-    assert [a["activityType"] for a in plain] == ["WITHDRAWAL"]
-    # Inbound money never checks the patterns.
-    salary = next(t for t in txs if t.kind == Kind.DEPOSIT)
-    pattern_in = TransferPattern("Arbeitgeber", iban=salary.counterparty_iban, destination_account_id="x")
-    assert [a["activityType"] for a in to_activities(salary, "dkb", Accounts("c", "p"), patterns=[pattern_in])] \
-        == ["DEPOSIT"]
-
-
 def setup_sync(tmp_path, wf, monkeypatch):
     monkeypatch.setattr(DkbAdapter, "client_factory",
                         staticmethod(lambda *a: FakeFinTS(RECORDING, sca=False)))
     cfg = config_mod.Config(wealthfolio_url="http://wf", public_url="http://sync:8090")
     cfg.brokers["dkb"] = config_mod.BrokerConfig(enabled=True, cash_account_id="acc-cash",
                                                  portfolio_account_id="acc-depot", start_date="2026-08-01")
-    cfg.transfer_patterns = [{"label": "Trade Republic", "iban": "DE75512108001245126199",
-                              "destinationAccountId": "acc-old"}]
     config_mod.save(tmp_path, cfg)
     v = Vault(tmp_path)
     v.update(lambda d: d.__setitem__("wealthfolio_password", PASSWORD))
@@ -137,10 +115,10 @@ def test_sync_books_the_giro_and_checks_securities_against_the_pdf_import(tmp_pa
     wf = FakeWealthfolio()
     syncer, notifier = setup_sync(tmp_path, wf, monkeypatch)
     [r] = syncer.run()
-    # 7 bookings: salary, 3 card payments, transfer (2 legs), interest, fee; the depot debit is missing.
+    # 7 bookings: salary, 3 card payments, outgoing transfer, interest, fee; the depot debit is missing.
     assert (r.status, r.created, r.unknown) == ("ok", 7, 1)
     types = sorted(a["activityType"] for a in wf.activities)
-    assert types == ["DEPOSIT", "FEE", "INTEREST", "TRANSFER_IN", "TRANSFER_OUT", "WITHDRAWAL", "WITHDRAWAL",
+    assert types == ["DEPOSIT", "FEE", "INTEREST", "WITHDRAWAL", "WITHDRAWAL", "WITHDRAWAL",
                      "WITHDRAWAL"]
     assert any("Wertpapier-Buchung ohne Gegenstück" in t for t, _, _ in notifier.sent)
     assert [e["raw_type"] for e in syncer.state.unknown_events()] == [UNMATCHED_SECURITIES]
@@ -159,7 +137,7 @@ def test_sync_books_the_giro_and_checks_securities_against_the_pdf_import(tmp_pa
     assert (r3.created, r3.existing) == (0, 0)
 
 
-def test_web_login_with_app_confirmation_and_transfer_patterns(tmp_path, fake, hidden_pages):
+def test_web_login_with_app_confirmation(tmp_path, fake):
     import re
 
     from fastapi.testclient import TestClient
@@ -176,20 +154,13 @@ def test_web_login_with_app_confirmation_and_transfer_patterns(tmp_path, fake, h
     page = client.get("/brokers/dkb").text
     assert "FinTS-Produkt-ID" not in page and "IBAN des Girokontos" in page
     r = client.post("/brokers/dkb", data={"csrf": csrf, "cred_username": "max", "cred_pin": "1234",
-                                          "cred_product_id": "TESTPRODUCT", "cred_iban": "", "enabled": "on",
+                                          "cred_iban": "", "enabled": "on",
                                           "cash_account_id": "acc-cash", "portfolio_account_id": "acc-depot"})
     assert "Ich habe in der App bestätigt" in r.text
     assert "1234" not in r.text
     r = client.post("/brokers/dkb/login", data={"csrf": csrf, "code": ""})
     assert "angemeldet" in r.text
     assert Vault(tmp_path).broker("dkb")["session"]["fints"]
-
-    r = client.post("/transfers", data={"csrf": csrf, "label": "Trade Republic", "iban": "de75 5121 0800 1245 1261 99",
-                                        "keyword": "", "destination": "acc-old"})
-    assert "Gespeichert" in r.text and "DE75512108001245126199" in r.text
-    assert config_mod.load(tmp_path).transfer_patterns[0]["destinationAccountId"] == "acc-old"
-    client.post("/transfers", data={"csrf": csrf, "delete": "0"})
-    assert config_mod.load(tmp_path).transfer_patterns == []
 
 
 # ── error paths ─────────────────────────────────────────────────────────────
@@ -394,7 +365,6 @@ def test_an_isin_needs_a_valid_check_digit():
 
 def test_a_savings_plan_executed_in_the_same_second_is_told_apart_by_amount(tmp_path):
     from brokersync import assets
-    from brokersync.mapping import Accounts
     from brokersync.state import State
 
     wf = FakeWealthfolio()
@@ -417,7 +387,6 @@ def test_a_savings_plan_executed_in_the_same_second_is_told_apart_by_amount(tmp_
 
 def test_the_statement_reference_ties_a_trade_to_its_transfer_and_corrects_a_wrong_asset(tmp_path):
     from brokersync import assets
-    from brokersync.mapping import Accounts
     from brokersync.state import State
 
     wf = FakeWealthfolio()
@@ -444,7 +413,6 @@ def test_the_statement_reference_ties_a_trade_to_its_transfer_and_corrects_a_wro
 
 def test_a_deviating_position_relearns_its_asset_from_the_syncs_own_opening(tmp_path):
     from brokersync import assets
-    from brokersync.mapping import Accounts
     from brokersync.state import State
 
     isin = "IE00TEST0000"
@@ -473,7 +441,6 @@ def test_the_log_says_why_an_asset_isnt_learned(tmp_path, caplog):
     import logging
 
     from brokersync import assets
-    from brokersync.mapping import Accounts
     from brokersync.state import State
 
     wf = FakeWealthfolio()
@@ -492,40 +459,6 @@ def test_the_log_says_why_an_asset_isnt_learned(tmp_path, caplog):
     assert "zu IE00TEST0000 nicht zugeordnet: Käufe/Verkäufe auf AAA; schon vergeben: AAA (gehört zu DE000TEST009)" \
         in caplog.text
     assert "zu US00TEST0008 nicht zugeordnet: kein Kauf/Verkauf, dessen Übertrag die ISIN nennt" in caplog.text
-    state.close()
-
-
-def test_an_opening_with_the_old_parsers_isin_keeps_its_id_but_gets_the_real_isin(tmp_path, monkeypatch):
-    syncer, _ = setup_sync(tmp_path, FakeWealthfolio(), monkeypatch)
-    syncer.state.add_opening("dkb", "IE00TEST0000|/DE/A0TEST", "2024-01-02", "IEN O.N.", "22", "20", "0")
-    [tx] = syncer._openings("dkb")
-    assert (tx.id, tx.isin) == ("start-IE00TEST0000|/DE/A0TEST-2024-01-02", "IE00TEST0000")
-
-
-def test_an_asset_stored_under_the_old_parsers_isin_is_not_taken_from_the_real_isin(tmp_path):
-    from brokersync import assets
-    from brokersync.mapping import Accounts
-    from brokersync.state import State
-
-    isin = "IE00TEST0000"
-    wf = FakeWealthfolio()
-    ref = f"[SYNC deutschebank:start-{isin}|/DE/A0TEST-2024-01-02]"
-    base = {"date": "2024-01-02T11:00:00.000Z", "quantity": "1", "unitPrice": "1", "amount": "440",
-            "currency": "EUR", "assetSymbol": "", "assetId": ""}
-    wf.add_existing(**{**base, "accountId": "acc-cash", "activityType": "TRANSFER_OUT",
-                       "date": "2024-01-02T10:59:58.000Z",
-                       "comment": f"Funds for {isin}|/DE/A0TEST (IEN O.N.) buy -> Portfolio{ref}"})
-    wf.add_existing(**{**base, "accountId": "acc-depot", "activityType": "BUY", "quantity": "22", "unitPrice": "20",
-                       "assetSymbol": f"{isin}|/DE/A0TEST", "assetId": "asset-opening",
-                       "comment": f"Anfangsbestand{ref}"})
-    state = State(tmp_path)
-    state.set_asset("deutschebank", f"{isin}|/DE/A0TEST", asset_id="asset-opening", symbol="x", exchange_mic=None,
-                    name=None)
-    state.set_asset("deutschebank", isin, asset_id="asset-dividends", symbol=isin, exchange_mic=None, name=None)
-    client = WealthfolioClient("http://wf", PASSWORD, transport=wf.transport())
-    assert assets.learn_from_imports(state, "deutschebank", client, Accounts("acc-cash", "acc-depot"), {isin},
-                                     recheck={isin}) == 1
-    assert state.assets("deutschebank")[isin]["asset_id"] == "asset-opening"
     state.close()
 
 

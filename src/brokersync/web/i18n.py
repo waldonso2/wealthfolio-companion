@@ -143,14 +143,12 @@ EN: dict[str, str] = {
     "Wertpapiere": "Securities",
     "ISIN unter eigenem Symbol führen": "Keep an ISIN under a symbol of your own",
     "Überträge": "Transfers",
-    "Auszahlungen auf eigene Konten erkennen": "Recognise withdrawals to your own accounts",
     "Logos": "Logos",
     "Sicherheit": "Security",
     "Abrufmodus, Verschlüsselung, Master-Passphrase, Zertifikat":
         "Fetch mode, encryption, master passphrase, certificate",
     "Darstellung": "Appearance",
     "Duplikate": "Duplicates",
-    "Doppelte Buchungen finden und entfernen": "Find and remove duplicate bookings",
     "Sprache": "Language",
     "Diese Anmeldung wartet bis {when}. Danach oder wenn keine Anfrage kam:":
         "This login waits until {when}. After that, or if no request arrived:",
@@ -243,10 +241,6 @@ EN: dict[str, str] = {
     "Handlungsbedarf": "Action needed",
     "noch kein Abruf": "not fetched yet",
     "{label} entfernt": "{label} removed",
-    "Den Test-Broker „{label}“ gibt es nicht mehr. Seine {n} Buchungen in Wealthfolio bleiben, bis du sie löschst – "
-    "Suchbegriff <code>{search}</code> im Kommentar.":
-        "The test broker “{label}” no longer exists. Its {n} bookings stay in Wealthfolio until you delete them – "
-        "search for <code>{search}</code> in the comment.",
     "Ausblenden": "Hide",
     "Adresse der Seite nach der Anmeldung": "Address of the page after signing in",
     "Update verfügbar: Version {new}": "Update available: version {new}",
@@ -558,7 +552,6 @@ EN: dict[str, str] = {
         "Deletes every booking the service created in Wealthfolio for {label} (comment “[SYNC {key}:…]”) and forgets "
         "what was synced. The next fetch then reads everything from the start date again – under the current rules. "
         "CSV/PDF imports, bookings entered by hand and opening positions stay.",
-    "Ja, die Buchungen des Dienstes für {label} löschen": "Yes, delete the service's bookings for {label}",
     "Bitte ein Verrechnungs- und ein Depotkonto wählen.": "Please choose a cash account and a securities account.",
     "Verrechnungs- und Depotkonto müssen verschiedene Konten sein.":
         "The cash account and the securities account must be different accounts.",
@@ -581,7 +574,6 @@ EN: dict[str, str] = {
     "„Unbekannte Buchungen“.":
         "{rows} rows read ({summary}), {new} of them new. The next fetch books them; what can't be booked ends up "
         "under “Unknown bookings”.",
-    "Bitte bestätige das Neu-Aufsetzen mit dem Häkchen.": "Please confirm starting over with the tick.",
     "Erst die beiden Wealthfolio-Konten wählen.": "Choose the two Wealthfolio accounts first.",
     "Gerade läuft ein Abruf - bitte gleich noch einmal.": "A fetch is running - please try again in a moment.",
     "{deleted} Buchungen gelöscht, {failed} nicht: {errors} - bitte noch einmal versuchen.":
@@ -615,45 +607,9 @@ EN: dict[str, str] = {
     "Nichts abzurufen.": "Nothing to fetch.",
     "Übersprungen.": "Skipped.",
     # ── duplicates, transfers ──
-    "Doppelte Buchungen": "Duplicate bookings",
-    "Hier stehen Buchungen, die der Dienst angelegt hat, obwohl es sie schon aus einem CSV- oder PDF-Import gab. Bis "
-    "Version 0.3.1 erkannte der Dienst Wertpapiere nur am Symbol; ein Import führt sie aber oft unter einem "
-    "zugeordneten Ticker, der Dienst unter der ISIN.":
-        "These are bookings the service created although they already existed from a CSV or PDF import. Up to "
-        "version 0.3.1 the service recognised securities by their symbol only; an import often keeps them under a "
-        "mapped ticker, the service under the ISIN.",
-    "Gelöscht wird nur die Kopie des Dienstes (Kommentar „[SYNC …]“) samt ihrer Übertragsbuchungen. Deine "
-    "CSV-/PDF-Buchung bleibt, und der Dienst legt den Vorgang nicht noch einmal an.":
-        "Only the service's copy (comment “[SYNC …]”) and its transfer bookings are deleted. Your CSV/PDF booking "
-        "stays, and the service doesn't book the transaction again.",
-    "{label}: {n} doppelt": "{label}: {n} duplicates",
     "Vom Dienst": "By the service",
-    "Schon vorhanden (CSV/PDF)": "Already there (CSV/PDF)",
-    "Ich habe die Liste geprüft – die Kopien des Dienstes aus Wealthfolio löschen":
-        "I have checked the list – delete the service's copies from Wealthfolio",
-    "{n} Duplikate löschen": "Delete {n} duplicates",
-    "Bitte bestätige das Löschen mit dem Häkchen.": "Please confirm the deletion with the tick.",
     "Wealthfolio: {error}": "Wealthfolio: {error}",
-    "{n} doppelte Vorgänge entfernt ({deleted} Buchungen). Die CSV-/PDF-Buchungen bleiben.":
-        "{n} duplicate transactions removed ({deleted} bookings). The CSV/PDF bookings stay.",
-    " Der Abgleich wird beim nächsten Abruf neu berechnet - auf der Startseite bei {label} „Jetzt abrufen“ klicken.":
-        " The comparison is recomputed at the next fetch - click “Fetch now” for {label} on the overview.",
-    " {n} nicht entfernt: {errors}": " {n} not removed: {errors}",
-    "Überträge auf eigene Konten": "Transfers to your own accounts",
-    "Eine ausgehende Überweisung zählt in Wealthfolio sonst als Ausgabe. Geht sie auf ein eigenes Konto (z.&nbsp;B. "
-    "dein Trade-Republic-Verrechnungskonto), trag es hier ein. Dann wird sie als Übertrag gebucht, mit dem Gegenstück "
-    "auf dem gewählten Wealthfolio-Konto.":
-        "An outgoing payment otherwise counts as spending in Wealthfolio. If it goes to an account of your own "
-        "(e.g. your Trade Republic cash account), enter it here. It is then booked as a transfer, with its "
-        "counterpart on the chosen Wealthfolio account.",
-    "Eingehende Überweisungen bleiben immer Einzahlungen.": "Incoming payments always stay deposits.",
     "Stichwort": "Keyword",
-    "Gegenkonto in Wealthfolio": "Counter account in Wealthfolio",
-    "– nur als Übertrag markieren –": "– only mark as transfer –",
-    "IBAN des Empfängers": "IBAN of the recipient",
-    "oder Stichwort im Verwendungszweck": "or keyword in the payment reference",
-    "Zielkonto": "Target account",
-    "Bitte einen Namen und eine IBAN oder ein Stichwort angeben.": "Please give a name and an IBAN or a keyword.",
     # ── settings pages ──
     "Wealthfolio-Adresse": "Wealthfolio address",
     "Die Adresse, unter der du Wealthfolio im Browser öffnest, und das Wealthfolio-Passwort.":
@@ -731,7 +687,6 @@ EN: dict[str, str] = {
     "Logos konnten nicht geholt werden - siehe Protokoll.": "Logos could not be fetched - see the log.",
     "{set} Logos gesetzt, {none} ohne Logo bei logo.dev, {failed} fehlgeschlagen.":
         "{set} logos set, {none} without a logo at logo.dev, {failed} failed.",
-    "Unbekannte Auswahl.": "Unknown choice.",
     # ── form checks (web/inputs.py) ──
     "{label}: höchstens {max_len} Zeichen.": "{label}: at most {max_len} characters.",
     "{label}: enthält Steuerzeichen.": "{label}: contains control characters.",
@@ -928,7 +883,6 @@ EN: dict[str, str] = {
         "out again.",
     "Automatischer Modus an: Anmeldungen bleiben gespeichert, der tägliche Abruf läuft ohne dich.":
         "Automatic mode on: logins stay saved, the daily fetch runs without you.",
-    "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Too many failed attempts. Please try again later.",
     "Das Passwort der Oberfläche stimmt nicht.": "The password of this interface is wrong.",
     "Die beiden Eingaben der Passphrase sind verschieden.": "The two passphrase entries differ.",
     "Die Passphrase braucht mindestens {n} Zeichen.": "The passphrase needs at least {n} characters.",
@@ -1061,8 +1015,6 @@ EN: dict[str, str] = {
         "Request from another website refused.",
     "Für eine neue Adresse bitte das Wealthfolio-Passwort noch einmal eingeben.":
         "For a new address, please enter the Wealthfolio password again.",
-    "Übertragsmuster":
-        "Transfer patterns",
     "Aktion":
         "Action",
     # 0.22.0
@@ -1196,7 +1148,6 @@ EN: dict[str, str] = {
         "ETF no other position brings. Effective number of stocks: as many equally weighted stocks as the portfolio "
         "is worth.",
     "Vereinfachte Modellrechnung, keine Anlageberatung.": "Simplified model calculation, not investment advice.",
-    "Positionen und Positionslisten": "Positions and holdings lists",
     "Position": "Position",
     "Anteil am Depot": "Share of the portfolio",
     "Positionsliste": "Holdings list",
@@ -1210,7 +1161,6 @@ EN: dict[str, str] = {
     "Aktie": "Stock",
     "Land": "Country",
     "Sektor": "Sector",
-    "davon über": "of which through",
     "Wie sich die ETFs überschneiden": "How the ETFs overlap",
     ("Überschneidung in Prozent: Summe des jeweils kleineren Gewichts jeder Aktie, die beide ETFs halten. "
      "Je dunkler, desto mehr doppelt."): (
@@ -1244,15 +1194,8 @@ EN: dict[str, str] = {
         "L&G: on the ETF's page, copy the address of the holdings list download (Fundholdings.csv) and enter it here "
         "- once is enough; after that the service fetches the list itself every day."),
     "Adresse der Positionsliste bei L&G für {name}": "Address of the L&G holdings list for {name}",
-    "Erst den automatischen Abruf einschalten.": "Turn on automatic fetching first.",
     "Die Positionslisten konnten nicht geholt werden - siehe Protokoll.":
         "The holdings lists could not be fetched - see the log.",
-    "Welche Aktien in deinen ETFs stecken und wie sie sich mit deinen anderen Positionen addieren. Die "
-    "Positionslisten der ETFs holt der Dienst bei den Anbietern (unten einschalten) oder du lädst sie hoch; ohne "
-    "Liste zählt ein ETF als eine Position.":
-        "Which stocks your ETFs hold and how they add up with your other positions. The service fetches the ETFs' "
-        "holdings lists from their issuers (turn it on below), or you upload them; without a list an ETF counts as "
-        "one position.",
     "Klumpenrisiken: eine Aktie, ein Land, ein Sektor oder Fremdwährung über ihrer Grenze, zwei ETFs, die sich "
     "stark überschneiden, zu wenige effektive Titel, Bargeld über 100.000 EUR auf einem Konto (gesetzliche "
     "Einlagensicherung je Bank). Land, Sektor und Währung stehen so, wie der Anbieter sie nennt; ein "
@@ -1271,13 +1214,10 @@ EN: dict[str, str] = {
     "So gewollt ({n})": "Intended ({n})",
     "Wieder melden": "Report again",
     "{n} Positionen von {source}, Stand {when}": "{n} holdings from {source}, as of {when}",
-    "keine Quelle gefunden – Positionsliste hochladen, falls es ein ETF ist":
-        "no source found – upload the holdings list if it is an ETF",
-    "Quelle ändern oder Liste hochladen": "Change source or upload a list",
     "Produktseite bei iShares für {name}": "iShares product page for {name}",
     "Positionsliste für {name} (CSV, XLSX oder XLS)": "Holdings list for {name} (CSV, XLSX or XLS)",
     "Abruf fehlgeschlagen": "Fetch failed",
-    "Länder und Sektoren": "countries and sectors", "die Länder": "the countries", "die Sektoren": "the sectors",
+    "Länder und Sektoren": "countries and sectors",
     "{n} von {m}: {name}": "{n} of {m}: {name}",
     "Alle {n}": "All {n}",
     "ETFs ({n})": "ETFs ({n})",
@@ -1286,12 +1226,6 @@ EN: dict[str, str] = {
     "Altes Excel-Format (XLS): bitte in Excel als XLSX oder CSV speichern und hochladen.":
         "Old Excel format (XLS): please save it as XLSX or CSV in Excel and upload that.",
     "{name} bei Finanzfluss ansehen": "View {name} on Finanzfluss",
-    "Einstellungen der Durchschau": "Look-through settings",
-    "Positionslisten automatisch bei den Anbietern abrufen (iShares, Xtrackers) – nach jedem Abruf, je ETF "
-    "höchstens wöchentlich. Gesendet wird nur die ISIN bzw. die Produktseite.":
-        "Fetch the holdings lists from the issuers automatically (iShares, Xtrackers) – after every fetch, at most "
-        "weekly per ETF. Only the ISIN or the product page is sent.",
-    "Positionslisten jetzt abrufen": "Fetch holdings lists now",
     # Taxonomien in Wealthfolio (#139)
     "{n} Zuordnungen aus Wealthfolio entfernt.": "{n} assignments removed from Wealthfolio.",
     "Zuletzt in Wealthfolio eingetragen {when}: {written} geändert, {manual} mit deinen eigenen Zuordnungen "
@@ -1304,20 +1238,12 @@ EN: dict[str, str] = {
     "Summe (EUR)": "Total (EUR)",
     "Gewicht im ETF": "Weight in the ETF",
     "Wert in deinem Depot (EUR)": "Value in your depot (EUR)",
-    "Welche Aktien in deinen iShares-ETFs stecken und wie sie sich mit deinen anderen Positionen addieren. Die "
-    "Positionslisten holt der Dienst jeden Morgen selbst bei iShares; andere ETFs zählen vorerst als eine Position.":
-        "Which stocks your iShares ETFs hold and how they add up with your other positions. The service fetches the "
-        "holdings lists from iShares itself every morning; other ETFs count as one position for now.",
     "Gesamt: Aktien über alle Positionen": "Overall: stocks across all positions",
     "Einstellungen dieses ETFs": "Settings of this ETF",
     "Ohne Liste: Such den ETF bei iShares, öffne den Treffer und füg die Adresse seiner Seite hier ein - einmal "
     "genügt.":
         "No list yet: find the ETF at iShares, open the hit and paste its page's address here - once is enough.",
     "Bei iShares suchen ({isin})": "Search at iShares ({isin})",
-    "{funds} iShares-ETFs durchleuchtet · {open} ohne Positionsliste · {hidden} weitere Positionen ausgeblendet "
-    "(zählen als je eine Position)":
-        "{funds} iShares ETFs looked through · {open} without a holdings list · {hidden} other positions hidden "
-        "(each counts as one position)",
     "Letzter Abruf {when}: {fetched} Positionslisten geholt, {failed} fehlgeschlagen.":
         "Last fetch {when}: {fetched} holdings lists fetched, {failed} failed.",
     "Der Abruf ist abgebrochen: {error}": "The fetch stopped: {error}",
@@ -1349,7 +1275,6 @@ EN: dict[str, str] = {
     ("Synthetischer ETF (Swap): die Liste ist der Wertpapierkorb des Fonds, nicht der Index, dessen Wertentwicklung "
      "er liefert."): ("Synthetic ETF (swap): the list is the fund's basket of securities, not the index whose "
                      "performance it delivers."),
-    "Kein iShares-ETF in Wealthfolio gefunden.": "No iShares ETF found in Wealthfolio.",
     "Die Positionen werden beim Öffnen der Seite aus Wealthfolio gelesen, höchstens alle 10 Minuten.":
         "The positions are read from Wealthfolio when the page opens, at most every 10 minutes.",
     "Automatisches Update": "Automatic update",
@@ -1388,11 +1313,8 @@ EN: dict[str, str] = {
     "Klumpenrisiken ({n})": "Cluster risks ({n})",
     "Einstellungen von X-Ray": "X-Ray settings",
     "Positionsliste von {name} jetzt abrufen": "Fetch the holdings list of {name} now",
-    "Alle {n} Positionen im Fonds": "All {n} holdings of the fund",
-    "Die {top} größten von {n} Positionen im Fonds": "The {top} largest of the fund's {n} holdings",
     "Positionen von {name}": "Holdings of {name}",
     "Gewicht": "Weight",
-    "Alle {n} anzeigen": "Show all {n}",
     "Unbekannte Zeichenkodierung - bitte die CSV-Datei des Anbieters hochladen.":
         "Unknown character encoding - please upload the issuer's CSV file.",
     "Keine Positionsliste: Spalten für Name und Gewichtung fehlen.":
@@ -1404,7 +1326,6 @@ EN: dict[str, str] = {
     "Keine lesbare Excel-Datei.": "Not a readable Excel file.",
     "Die Datei enthält keine Positionen.": "The file holds no holdings.",
     "Ziel": "Goal",
-    "Alter": "Age",
     "erreicht": "reached",
     "Ausgaben": "Expenses",
     # Costs (waldonso2/wealthfolio-importer-addon#142)
@@ -1414,7 +1335,6 @@ EN: dict[str, str] = {
     "Ordergebühr je Verkauf (% des Werts)": "Order fee per sale (% of the value)",
     "Spread je Kauf und Verkauf (%)": "Spread per buy and sale (%)",
     "Depotgebühr im Jahr (EUR)": "Custody fee a year (EUR)",
-    "Kosten (% im Jahr, leer: aus der Durchschau)": "Costs (% a year, empty: from the look-through)",
     "Laufende Kosten (TER, % im Jahr)": "Ongoing charges (TER, % a year)",
     "Laufende Kosten (TER, % im Jahr) für {name}, leer: vom Anbieter":
         "Ongoing charges (TER, % a year) of {name}, empty: from the issuer",
@@ -1429,22 +1349,13 @@ EN: dict[str, str] = {
         "Sale: {n} positions not estimated (no fee model).",
     "Verkauf heute geschätzt {exit} EUR.": "Sale today estimated at {exit} EUR.",
     "Steuern (nicht in der Kostenquote): {tax} EUR.": "Taxes (not in the cost ratio): {tax} EUR.",
-    "Kosten je Position": "Costs per position",
-    "Gehalten": "Held",
     "Ordergebühren": "Order fees",
-    "Spread (geschätzt)": "Spread (estimated)",
     "TER": "TER",
-    "Laufende Kosten bisher": "Ongoing charges so far",
-    "Depotgebühr bisher": "Custody fee so far",
     "Kosten bisher": "Costs so far",
-    "Verkauf (geschätzt)": "Sale (estimated)",
     "Steuern": "Taxes",
-    "Kostenquote im Jahr": "Cost ratio a year",
-    "{n} Jahre": "{n} years",
     "von Hand": "by hand",
     "unbekannt": "unknown",
     "nicht geschätzt": "not estimated",
-    "Kostenquote unbekannt": "Cost ratio unknown",
     "Ordergebühren und Steuern stehen so in den Buchungen in Wealthfolio. Geschätzt sind: der Spread (dein "
     "Prozentsatz auf den Wert jedes Kaufs und Verkaufs), die laufenden Kosten (TER mal Mittel aus Einstandswert und "
     "heutigem Wert mal Haltedauer seit dem ersten Kauf) und der Verkauf (dein Gebührenmodell auf den heutigen "
@@ -1574,7 +1485,6 @@ EN: dict[str, str] = {
     "Quelle je Fonds ({n} ETFs)": "Source per fund ({n} ETFs)",
     "Ergänzte ISINs ({n})": "Added ISINs ({n})",
     "Ohne ISIN ({n})": "Without an ISIN ({n})",
-    "Grund": "Reason",
     "Addon installieren": "Install the addon",
     "Das Addon rechnet X-Ray in Wealthfolio aus diesen Listen und den Werten deiner Positionen. <a "
     "href=\"https://github.com/waldonso2/wealthfolio-companion-addon-xray/releases/latest\" target=\"_blank\" "

@@ -65,7 +65,7 @@ Important modules include:
 | costs.py | Investment-cost estimates |
 | assets.py / firds.py | ISIN-to-asset mapping, completing missing ISINs and asset classes in Wealthfolio |
 | logos.py / spending.py / xray_addon.py | The remaining optional services: logos, spending tracker, fund lists for the X-Ray addon |
-| history.py / reset.py / audit.py / repair.py / duplicates.py | Opening positions and money from before the bank history, starting a broker over, read-only account checks, repairs, duplicate finder |
+| history.py / reset.py / audit.py | Opening positions and money from before the bank history, starting a broker over, read-only account checks |
 | updates.py / provenance.py | New-release notice; offline verification of release provenance |
 | web/routes/ | UI endpoints, grouped by functional area |
 
@@ -78,12 +78,11 @@ The per-broker workflow broadly follows these steps:
 1. Authenticate and fetch transactions, balances, statements, and positions supported by the adapter.
 2. Normalize the response into broker-neutral model objects.
 3. Identify already-synced transactions and transactions that were imported manually.
-4. Repair supported cash-activity shapes where necessary before reconciliation.
-5. Map new transactions to Wealthfolio activities and submit them through the REST API.
-6. Reconcile the broker's history and holdings with Wealthfolio, when the adapter provides enough information.
-7. Save state and report success, authentication requirements, or errors.
+4. Map new transactions to Wealthfolio activities and submit them through the REST API.
+5. Reconcile the broker's history and holdings with Wealthfolio, when the adapter provides enough information.
+6. Save state and report success, authentication requirements, or errors.
 
-The sequence is significant. For example, cash-activity repairs happen before reconciliation, and the securities side of a trade is processed after the cash-side booking so that the two can be matched. A failed multi-activity transaction remains incomplete and is retried on a later run.
+The sequence is significant. For example, the securities side of a trade is processed after the cash-side booking so that the two can be matched. A failed multi-activity transaction remains incomplete and is retried on a later run.
 
 ### Authentication modes
 

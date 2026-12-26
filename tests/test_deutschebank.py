@@ -62,7 +62,7 @@ GIRO = {
          "posting_text": "Kartenzahlung", "purpose": "Supermarkt", "applicant_name": "Markt", "applicant_iban": ""},
     ],
 }
-CREDS = {"username": "1234567890", "pin": "1234", "blz": "10070000", "product_id": "TESTPRODUCT"}
+CREDS = {"username": "1234567890", "pin": "1234", "blz": "10070000"}
 
 
 def test_the_csv_is_read_without_account_numbers():

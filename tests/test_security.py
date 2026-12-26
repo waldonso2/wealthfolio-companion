@@ -11,14 +11,13 @@ import sqlite3
 import stat
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from brokersync import config as config_mod
 from brokersync import crypto, redact, security
 from brokersync import state as state_mod
 from brokersync.state import State
-from brokersync.vault import Vault, hash_password, needs_rehash, verify_password
+from brokersync.vault import Vault
 from brokersync.wealthfolio import WealthfolioClient
 
 from .fake_broker import FakeBroker
@@ -55,14 +54,12 @@ def test_nothing_readable_in_data_after_a_run(tmp_path, caplog):
                                                 "token": "tok-" + "x" * 40})
     cfg = config_mod.load(tmp_path)
     cfg.ntfy_topic, cfg.ntfy_token = "topic-very-secret", "ntfy-token-secret"
-    cfg.transfer_patterns = [{"label": "Tagesgeld", "iban": "DE02500105170137075030", "keyword": "",
-                              "destinationAccountId": ""}]
     config_mod.save(tmp_path, cfg)
     with caplog.at_level(logging.DEBUG):
         [r] = syncer.run()
     assert r.status == "ok"
     secrets = [PIN, "max-mustermann", "tok-" + "x" * 40, "topic-very-secret", "ntfy-token-secret",
-               "DE02500105170137075030", "wf.local", "acc-cash"]
+               "wf.local", "acc-cash"]
     for f in tmp_path.rglob("*"):
         if f.is_file() and f.name != "secret.key":  # the key itself: only here because tests have no systemd
             raw = f.read_bytes()
@@ -70,7 +67,7 @@ def test_nothing_readable_in_data_after_a_run(tmp_path, caplog):
             for s in secrets:
                 assert s.encode() not in raw, (f.name, s)
             assert stat.S_IMODE(f.stat().st_mode) & 0o077 == 0, f.name
-    for s in secrets[:6]:
+    for s in secrets[:5]:
         assert s not in caplog.text
 
 
@@ -103,34 +100,15 @@ def test_request_urls_are_not_logged():
     assert logging.getLogger("httpcore").getEffectiveLevel() == logging.WARNING
 
 
-def test_an_installation_of_0_8_is_migrated(tmp_path):
-    # What 0.8 left: the Fernet key in data/, secrets.enc as Fernet, config.json, a plain state.db.
-    key = Fernet.generate_key()
-    (tmp_path / "secret.key").write_bytes(key)
-    old = {"wealthfolio_password": "wf-pw-alt", "ntfy_token": "tk-alt-123",
-           "brokers": {"fake": {"credentials": {"pin": PIN}, "session": {}}}}
-    (tmp_path / "secrets.enc").write_bytes(Fernet(key).encrypt(json.dumps(old).encode()))
-    (tmp_path / "config.json").write_text(json.dumps({
-        "wealthfolio_url": "http://wf.local:8080", "public_url": "http://192.168.1.51:8090",
-        "ntfy_topic": "topic-alt", "brokers": {"fake": {"enabled": True}}}))
+def test_a_plain_database_is_encrypted_when_opened(tmp_path):
     db = sqlite3.connect(tmp_path / "state.db")
     db.executescript(state_mod.SCHEMA)
     db.execute("INSERT INTO synced (broker, tx_id, status, activity_ids, synced_at) "
                "VALUES ('fake', 't1', 'imported', '[]', '2026-01-01')")
     db.commit()
     db.close()
-
-    done = security.migrate(tmp_path)
-    assert len(done) == 4
-    assert crypto.is_sealed((tmp_path / "secrets.enc").read_bytes())
-    assert not (tmp_path / "config.json").exists() and not state_mod.is_plain(tmp_path / "state.db")
-    assert Vault(tmp_path).load() == {"wealthfolio_password": "wf-pw-alt",
-                                      "brokers": {"fake": {"credentials": {"pin": PIN}, "session": {}}}}
-    cfg = config_mod.load(tmp_path)
-    assert (cfg.ntfy_topic, cfg.ntfy_token, cfg.brokers["fake"].enabled) == ("topic-alt", "tk-alt-123", True)
-    assert cfg.public_url == "https://192.168.1.51:8443"
     assert State(tmp_path).known("fake") == {"t1"}
-    assert security.migrate(tmp_path) == []
+    assert not state_mod.is_plain(tmp_path / "state.db")
 
 
 def test_the_key_comes_from_systemd_and_is_required_once_data_exists(tmp_path, monkeypatch):
@@ -336,19 +314,6 @@ def test_behind_a_named_proxy_its_forwarded_header_is_believed(monkeypatch):
     assert proxy_options() == {"proxy_headers": True, "forwarded_allow_ips": "192.168.1.2"}
 
 
-def test_old_scrypt_hashes_still_work_and_are_upgraded(tmp_path):
-    import hashlib
-
-    salt = b"s" * 16
-    old = f"scrypt${salt.hex()}${hashlib.scrypt(UI_PW.encode(), salt=salt, n=2**14, r=8, p=1).hex()}"
-    Vault(tmp_path).update(lambda d: d.__setitem__("ui_password_hash", old))
-    client = client_for(tmp_path)
-    client.post("/login", data={"password": UI_PW})
-    new = Vault(tmp_path).load()["ui_password_hash"]
-    assert new.startswith("$argon2id$") and verify_password(UI_PW, new) and not needs_rehash(new)
-    assert hash_password("x").startswith("$argon2id$")
-
-
 def test_security_headers_and_secure_cookies(tmp_path):
     r = client_for(tmp_path).get("/login")
     assert "script-src 'none'" in r.headers["content-security-policy"]
@@ -549,53 +514,6 @@ def test_plain_http_redirects_to_https():
     assert dict(sent[0]["headers"])[b"location"] == b"https://192.168.1.51:8443/brokers/dkb?x=1"
 
 
-# ── key rotation ────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("passphrase", [None, "eine sehr lange passphrase"])
-def test_a_new_host_key_re_encrypts_everything_and_the_old_one_no_longer_opens_it(tmp_path, monkeypatch, passphrase):
-    old_key, new_key = tmp_path / "old.key", tmp_path / "new.key"
-    old_key.write_bytes(base64.urlsafe_b64encode(b"o" * 32))
-    new_key.write_bytes(base64.urlsafe_b64encode(b"n" * 32))
-    data = tmp_path / "data"
-    monkeypatch.setenv("COMPANION_KEY_FILE", str(old_key))
-    wf = FakeWealthfolio()
-    syncer, _ = setup(data, wf)
-    syncer.run()
-    syncer.state.close()
-    if passphrase:
-        security.change_passphrase(data, passphrase)
-    security.rotate_host_key(data, new_key.read_bytes())
-    # Only staged: until setup.sh stores the new key, the old one opens everything (#91).
-    assert Vault(data).load()["wealthfolio_password"] and security.recover(data) == "undone"
-    security.rotate_host_key(data, new_key.read_bytes())
-    monkeypatch.setenv("COMPANION_KEY_FILE", str(new_key))  # setup.sh stored it: the switch
-    assert security.recover(data) == "finished" and not list(data.glob("*.rekey"))
-    monkeypatch.setenv("COMPANION_KEY_FILE", str(old_key))
-    with pytest.raises(Exception):  # noqa: B017 - the old key opens nothing any more
-        Vault(data).load()
-    monkeypatch.setenv("COMPANION_KEY_FILE", str(new_key))
-    assert Vault(data).load()["wealthfolio_password"]
-    assert config_mod.load(data).brokers["fake"].enabled and config_mod.load_notify(data).public_url
-    assert State(data).runs("fake")
-    if passphrase:
-        crypto.lock(data)
-        assert crypto.unlock(data, passphrase) and State(data).runs("fake")
-
-
-def test_rotation_needs_the_service_unlocked_and_a_real_key(tmp_path, monkeypatch, capsys):
-    import io
-
-    from brokersync import cli
-
-    monkeypatch.setenv("COMPANION_DATA", str(tmp_path))
-    config_mod.save(tmp_path, config_mod.Config())
-    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"short\n")))
-    assert cli.main(["rotate-key"]) == 1 and "zu kurz" in capsys.readouterr().err
-    security.change_passphrase(tmp_path, "eine sehr lange passphrase")
-    crypto.lock(tmp_path)
-    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(base64.urlsafe_b64encode(b"n" * 32))))
-    assert cli.main(["rotate-key"]) == 1 and "gesperrt" in capsys.readouterr().err
-
-
 def test_unknown_events_keep_no_account_or_depot_numbers(tmp_path):
     payload = {"betrag": "17.95", "buchungstext": "WERTPAPIERE",
                "verwendungszweck": "Depot 0000999888 Wertpapierertrag 19.08.2026 000012345678901 WKN A0TEST "
@@ -673,17 +591,6 @@ def test_state_db_is_never_re_encrypted_in_place(tmp_path, monkeypatch):
     monkeypatch.setattr(state_mod, "rekey", lambda d, o, n, path=None: (paths.append(path), real(d, o, n, path))[1])
     security.change_passphrase(data, "eine sehr lange passphrase")
     assert paths and all(p is not None and p.name != "state.db" for p in paths)
-
-
-def test_a_new_host_key_that_was_never_stored_is_undone_on_the_next_start(tmp_path, monkeypatch):
-    from brokersync import cli
-
-    data = _filled(tmp_path, monkeypatch)
-    security.rotate_host_key(data, base64.urlsafe_b64encode(b"n" * 32))
-    monkeypatch.setenv("COMPANION_DATA", str(data))
-    assert cli.main(["recover"]) == 0
-    assert not list(data.glob("*.rekey")) and not (data / security.JOURNAL).exists()
-    _all_readable(data)
 
 
 def test_old_sessions_do_not_pile_up_in_the_redaction(tmp_path):

@@ -25,7 +25,7 @@ What the service uses, and what it deliberately does not (evaluated in #33):
 
 | Concern | Used | Why / instead of |
 |---|---|---|
-| Password hashing (UI password) | `argon2-cffi`, argon2id (64 MiB, t=3) | stronger than bcrypt/scrypt; scrypt hashes of old versions are upgraded at login |
+| Password hashing (UI password) | `argon2-cffi`, argon2id (64 MiB, t=3) | stronger than bcrypt/scrypt |
 | Encryption at rest | `cryptography` (AES-256-GCM, HKDF), `sqlcipher3` for `state.db` | the key comes from systemd-creds, optionally combined with a master passphrase (argon2id) |
 | Sessions | Starlette `SessionMiddleware` (`itsdangerous`-signed cookie: `Secure`, `SameSite=strict`, 24 h) | a fresh session at login and at the first password |
 | CSRF | a token per session, checked for every POST (FastAPI dependency) | together with `SameSite=strict` |

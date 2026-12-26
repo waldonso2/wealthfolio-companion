@@ -451,50 +451,6 @@ def test_the_holdings_check_reports_cash_on_the_depot_and_a_cash_position():
         ("Cash-Konto:$CASH", "Position $CASH im Cash-Konto", "0", "5")]
 
 
-def test_transfers_with_a_cash_asset_are_repaired_once(tmp_path):
-    wf = FakeWealthfolio()
-    add_old_sync_run(wf)
-    before = {a["id"]: dict(a) for a in wf.activities}
-    syncer, notifier = setup(tmp_path, wf)
-    [r] = syncer.run()
-    # Updated in place, not deleted and created again; nothing new booked on top.
-    assert r.status == "ok" and wf.deleted == [] and (r.created, r.existing) == (0, 3)
-    assert {a["id"] for a in wf.activities} == set(before)
-    assert len(wf.updated) == 5 and all(u["asset"] == {} for u in wf.updated)
-    assert {before[u["id"]]["activityType"] for u in wf.updated} == {"DEPOSIT", "TRANSFER_IN", "TRANSFER_OUT"}
-    for a in wf.activities:
-        old = before[a["id"]]
-        assert {k: v for k, v in a.items() if not k.startswith("asset") and k != "_fp"} == \
-            {k: v for k, v in old.items() if not k.startswith("asset") and k != "_fp"}
-    assert holdings(wf, "acc-depot") == ({"EUR": D(0)}, {"IE00B4L5Y983": D(5)})
-    assert holdings(wf, "acc-cash") == ({"EUR": D("502.68")}, {})
-    assert syncer.state.reconcile("fake")["deviations"] == []
-    assert not [t for t, _, _ in notifier.sent if "fehlgeschlagen" in t]
-    # Once: the next run doesn't even look.
-    updates = len(wf.updated)
-    syncer.run()
-    assert len(wf.updated) == updates
-
-
-def test_a_failed_repair_is_reported_and_tried_again(tmp_path):
-    wf = FakeWealthfolio()
-    add_old_sync_run(wf)
-    syncer, notifier = setup(tmp_path, wf)
-    real = wf.handle
-    wf.handle = lambda req: httpx.Response(400, json={"code": 400, "message": "locked"}) \
-        if req.method == "PUT" else real(req)
-    count = len(wf.activities)
-    [r] = syncer.run()
-    # Nothing booked: re-sent without the asset, the transfers would be booked a second time.
-    assert r.status == "error" and "5 Überträge" in r.messages[0] and "locked" in r.messages[0]
-    assert len(wf.activities) == count
-    assert [t for t, _, _ in notifier.sent if "fehlgeschlagen" in t] == ["Testbroker: Abruf fehlgeschlagen"]
-    wf.handle = real
-    [r] = syncer.run()
-    assert r.status == "ok" and len(wf.activities) == count
-    assert holdings(wf, "acc-depot")[0] == {"EUR": D(0)}
-
-
 def test_the_reason_of_a_failed_run_is_logged(tmp_path, caplog):
     import logging
 
@@ -516,39 +472,10 @@ def test_the_tax_of_a_dividend_is_added_to_one_an_import_booked_without_it(tmp_p
     assert r.status == "ok"
     assert imported["tax"] == "1.32" and imported["amount"] == "3.68" and imported["comment"] == "Dividend TEST Fonds"
     assert not any(a["activityType"] == "DIVIDEND" and "[SYNC" in (a.get("comment") or "") for a in wf.activities)
-    assert syncer.state.flag("dividend-tax:fake")
 
 
 class FullFake(FakeBroker):
     full_history = True
-
-
-def test_dividends_matched_before_get_their_tax_once(tmp_path):
-    wf = FakeWealthfolio()
-    imported = wf.add_existing(accountId="acc-depot", activityType="DIVIDEND", date="2026-01-05T14:00:10.000Z",
-                               quantity="1", unitPrice="3.68", amount="3.68", currency="EUR",
-                               comment="Dividend TEST Fonds", assetSymbol="IE00B4L5Y983", assetId="IE00B4L5Y983")
-    syncer, _ = setup(tmp_path, wf)
-    syncer.adapters = {"fake": FullFake}
-    # An older version matched the dividend to the import without touching its tax.
-    syncer.state.mark("fake", "TEST-20260105-3", "existing", [imported["id"]])
-    seen: list[set] = []
-    original = FullFake.get_transactions
-
-    def spy(self, since):
-        seen.append(set(self.known_ids))
-        return original(self, since)
-
-    FullFake.get_transactions = spy
-    try:
-        syncer.run()
-        syncer.run()
-    finally:
-        FullFake.get_transactions = original
-    assert imported["tax"] == "1.32"
-    # The first run asks for the details of the matched transaction again, later runs don't.
-    assert "TEST-20260105-3" not in seen[0] and "TEST-20260105-3" in seen[1]
-    assert len([u for u in wf.updated if u["id"] == imported["id"]]) == 1
 
 
 def test_the_start_date_begins_at_midnight_german_time():
@@ -564,7 +491,6 @@ def test_the_start_date_begins_at_midnight_german_time():
 def test_an_equal_deposit_after_one_synced_before_is_booked(tmp_path):
     """#134 H1: a deposit equal to one the sync booked a run before (within the 36 h window) is a booking of its
     own, not that one."""
-    from dataclasses import replace
 
     class Again(FakeBroker):
         def get_transactions(self, since):
@@ -579,36 +505,3 @@ def test_an_equal_deposit_after_one_synced_before_is_booked(tmp_path):
     [r] = syncer.run()
     assert r.created == 1
     assert [a["activityType"] for a in wf.activities].count("DEPOSIT") == 2
-
-
-class NetDividendBroker(FakeBroker):
-    """The fake broker as an adapter that books its dividend net, without the tax (comdirect before #52)."""
-
-    def get_transactions(self, since):
-        return [t if t.kind != Kind.DIVIDEND else replace(t, tax=D(0), gross=None)
-                for t in super().get_transactions(since)]
-
-
-class LaterTaxBroker(FakeBroker):
-    own_tax_backfill = True
-
-
-def test_own_dividends_get_the_tax_the_adapter_learned_later_once(tmp_path):
-    wf = FakeWealthfolio()
-    syncer, _ = setup(tmp_path, wf)
-    syncer.adapters["fake"] = NetDividendBroker
-    [r] = syncer.run()
-    assert r.status == "ok" and r.created == 3
-    [div] = [a for a in wf.activities if a["activityType"] == "DIVIDEND"]
-    before = dict(div)
-    assert not D(div.get("tax") or 0)
-    syncer.adapters["fake"] = LaterTaxBroker
-    [r] = syncer.run()
-    # Only the tax changed: amount and comment (the duplicate fingerprint) stay, nothing new booked.
-    assert (r.status, r.created) == ("ok", 0) and len(wf.updated) == 1
-    assert div["tax"] == "1.32"
-    assert {k: v for k, v in div.items() if k not in ("tax", "_fp")} == \
-        {k: v for k, v in before.items() if k not in ("tax", "_fp")}
-    assert syncer.state.flag("own-dividend-tax:fake")
-    syncer.run()
-    assert len(wf.updated) == 1

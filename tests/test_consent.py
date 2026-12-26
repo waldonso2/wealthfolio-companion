@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 
 from brokersync import config as config_mod
 from brokersync.adapters.tr import TradeRepublicAdapter
-from brokersync.sync import Syncer
 from brokersync.vault import Vault
 
 from .helpers import first_password
@@ -36,11 +35,3 @@ def test_no_trade_republic_login_without_agreeing(tmp_path):
     r = client.post("/brokers/tr", data={**form, "consent": "1"}, follow_redirects=False)
     assert config_mod.load(tmp_path).broker("tr").consented and Vault(tmp_path).broker("tr")["credentials"]
     assert "Hinweis zur Schnittstelle bestätigt" in client.get("/brokers/tr").text
-
-
-def test_a_broker_set_up_before_counts_as_agreed(tmp_path):
-    Vault(tmp_path).set_broker_credentials("tr", {"phone": "+4917600000000", "pin": "1234"})
-    assert not config_mod.load(tmp_path).broker("tr").consented
-    Syncer(tmp_path, adapters={"tr": TradeRepublicAdapter})
-    assert config_mod.load(tmp_path).broker("tr").consented
-

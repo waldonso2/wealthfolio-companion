@@ -263,7 +263,7 @@ def is_plain(path: Path) -> bool:
 
 
 def encrypt_plain(path: Path, key: bytes) -> None:
-    """A plain database (before 0.9.0) → SQLCipher, in place."""
+    """A plain database (e.g. restored from a platform without SQLCipher) → SQLCipher, in place."""
     tmp = path.with_name(path.name + ".enc-tmp")
     tmp.unlink(missing_ok=True)
     db = sqlcipher.connect(str(path))
@@ -565,11 +565,6 @@ class State:
             self.db.execute("INSERT OR REPLACE INTO reconcile VALUES (?, ?, ?, ?)",
                             (broker, json.dumps([masked(d) for d in deviations]),
                              json.dumps([masked(d) for d in keep]), now()))
-
-    def clear_reconcile(self, broker: str) -> None:
-        """Forget the last check (out of date, e.g. after removing duplicates); the next run recomputes it."""
-        with self._writing():
-            self.db.execute("DELETE FROM reconcile WHERE broker = ?", (broker,))
 
     def reconcile(self, broker: str) -> dict | None:
         row = self.db.execute("SELECT deviations, notified, at FROM reconcile WHERE broker = ?", (broker,)).fetchone()

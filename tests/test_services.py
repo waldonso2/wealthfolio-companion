@@ -11,7 +11,7 @@ from .test_web import csrf, make
 def test_a_new_install_starts_with_every_service_off_an_old_one_keeps_them(tmp_path):
     old = tmp_path / "old"
     old.mkdir()
-    assert config_mod.load(old).service("sync") and config_mod.load(old).service("isin")  # set up before: on
+    assert config_mod.load(old).service("sync") and config_mod.load(old).service("isin")  # no file yet: the defaults
     new = tmp_path / "new"
     new.mkdir()
     security.migrate(new)

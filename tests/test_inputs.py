@@ -62,7 +62,7 @@ def test_today_is_german_time_not_the_servers(monkeypatch):
         inputs.iso_date("2026-11-06", "x")
 
 
-def test_forms_reject_bad_input_and_keep_the_config(tmp_path, hidden_pages):
+def test_forms_reject_bad_input_and_keep_the_config(tmp_path):
     client = logged_in(tmp_path)
     token = csrf(client, "/setup/wealthfolio")
     r = client.post("/setup/wealthfolio", data={"csrf": token, "url": "file:///etc/passwd"})
@@ -73,11 +73,6 @@ def test_forms_reject_bad_input_and_keep_the_config(tmp_path, hidden_pages):
     assert "ntfy-Server" in r.text
     r = client.post("/notifications", data={"csrf": token, "server": "https://ntfy.sh", "topic": "a b/c"})
     assert "Thema" in r.text
-
-    r = client.post("/transfers", data={"csrf": token, "delete": "abc"})
-    assert r.status_code == 200
-    r = client.post("/transfers", data={"csrf": token, "label": "Tagesgeld", "iban": "DE89370400440532013001"})
-    assert "Prüfsumme" in r.text and config_mod.load(tmp_path).transfer_patterns == []
 
     r = client.post("/securities", data={"csrf": token, "isin": "IE00B4L5Y984", "symbol": "EUNL"})
     assert "gültige ISIN" in r.text

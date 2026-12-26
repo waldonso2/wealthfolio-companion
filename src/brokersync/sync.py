@@ -35,7 +35,6 @@ from . import (
     crypto,
     lookthrough,
     meta_keys,
-    retired,
     spending,
     updates,
     xray,
@@ -45,13 +44,12 @@ from . import assets as assets_mod
 from . import config as config_mod
 from . import history as history_mod
 from . import logos as logos_mod
-from . import repair as repair_mod
 from .adapters import ADAPTERS, AdapterError, AuthRequired, BrokerAdapter, apply_labels
 from .adapters.base import RateLimited, login_key, safety_state
 from .adapters.fints import NO_TAN_DAYS
 from .dedup import ExistingIndex
 from .history import BERLIN, opening_id
-from .mapping import Accounts, MappingError, SecurityMapping, TransferPattern, to_activities, tx_ref
+from .mapping import Accounts, MappingError, SecurityMapping, to_activities, tx_ref
 from .model import CashBalance, Kind, Position, Transaction, when
 from .notify import Notifier
 from .reconcile import compare
@@ -70,8 +68,7 @@ SETTLEMENT_DAYS = 6
 UNMATCHED_SECURITIES = "WERTPAPIER_OHNE_GEGENSTUECK"
 
 
-def tax_flag(key: str) -> str:
-    return meta_keys.DIVIDEND_TAX(key)
+
 
 
 def refetch_flag(key: str) -> str:
@@ -109,7 +106,6 @@ class RunContext:
     adapter: BrokerAdapter
     # plan_window
     backfill: bool = False
-    own_tax: bool = False
     full: bool = False
     refetch: bool = False
     since: datetime | None = None
@@ -117,7 +113,6 @@ class RunContext:
     savings_new: bool = False
     synced: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
     # fetch
-    tax_backfill: bool = False
     transactions: list[Transaction] = field(default_factory=list)
     history: date | None = None
     cash: list[CashBalance] | None = None
@@ -126,12 +121,16 @@ class RunContext:
     todo: list[Transaction] = field(default_factory=list)
     accounts: Accounts = field(default_factory=lambda: Accounts("", ""))
     mappings: dict[str, SecurityMapping] = field(default_factory=dict)
-    patterns: list[TransferPattern] = field(default_factory=list)
     paired: dict[str, str] = field(default_factory=dict)
     # with Wealthfolio
-    repaired: int = 0
     activities: list[dict] = field(default_factory=list)
     unmatched: list[Transaction] = field(default_factory=list)
+
+
+# An existing activity's fields -> the names of Wealthfolio's update payload.
+UPDATE_FIELDS = {"accountId": "accountId", "activityType": "activityType", "subtype": "subtype",
+                 "date": "activityDate", "currency": "currency", "quantity": "quantity", "unitPrice": "unitPrice",
+                 "amount": "amount", "fee": "fee", "tax": "tax", "comment": "comment"}
 
 
 @contextmanager
@@ -170,10 +169,8 @@ class Syncer:
         self.data_dir = Path(data_dir)
         self.vault = Vault(self.data_dir)
         self.state = State(self.data_dir)
-        retired.clean_up(self.data_dir, self.state, self.vault)
         self.adapters = adapters or ADAPTERS
         apply_labels(self.adapters, config_mod.load(self.data_dir).brokers)
-        self._consent_existing()
         self._wealthfolio = wealthfolio or WealthfolioClient
         # Seconds to give Wealthfolio to recalculate holdings before the check.
         self.recalc_wait = float(os.environ.get("COMPANION_RECALC_WAIT", "5"))
@@ -183,20 +180,6 @@ class Syncer:
         self._progress: dict = {}  # the broker being fetched, for the overview (#104)
         self._logo_source = logo_source or logos_mod.LogoDev
         self._fund_sources = fund_sources or lookthrough.Sources
-
-    def _consent_existing(self) -> None:
-        """Brokers with a ``consent`` set up before it existed (0.23.0, #112): their credentials were saved
-        before - they count as agreed. New credentials can't be saved without agreeing (broker settings)."""
-        brokers = self.vault.load().get("brokers", {})
-        cfg = config_mod.load(self.data_dir)
-        keys = [k for k, a in self.adapters.items() if a.consent and brokers.get(k, {}).get("credentials")
-                and not (cfg.brokers.get(k) and cfg.brokers[k].consented)]
-        def agree(c: config_mod.Config) -> None:
-            for k in keys:
-                c.broker(k).consented = True
-
-        if keys:
-            config_mod.update(self.data_dir, agree)
 
     def notifier(self, cfg: config_mod.Config) -> Notifier:
         if self._notifier:
@@ -561,8 +544,6 @@ class Syncer:
         self._phase("book")
         with connect(self._wealthfolio, cfg.wealthfolio_url, run.secrets.get("wealthfolio_password"),
                      cfg.wealthfolio_fingerprint) as wf:
-            # Before the check against existing activities: it then sees them repaired.
-            run.repaired = self._repair_cash_assets(key, wf, run.accounts)
             self._add_before_history(run, wf)
             run.activities = self._activities(wf, run.accounts, run.transactions, run.since if run.full else None,
                                               run.full)
@@ -570,10 +551,6 @@ class Syncer:
             self._phase("check")
             self._relink(run)
             self._compare(cfg, key, run.transactions, run.synced, run.activities, run.full, run.since)
-            if run.tax_backfill:
-                self._backfill_tax(run, wf)
-            if run.own_tax:
-                self._backfill_own_tax(run, wf)
             self._learn_assets(run, wf)
             self._check_holdings(run, wf)
         self._commit_flags(run)
@@ -608,8 +585,7 @@ class Syncer:
         run.full = adapter_cls.full_history
         # "Ab Startdatum neu abrufen" in the broker settings: once from the start date again.
         run.refetch = not run.full and self.state.flag(refetch_flag(key))
-        run.own_tax = adapter_cls.own_tax_backfill and not self.state.flag(meta_keys.OWN_DIVIDEND_TAX(key))
-        run.since = (self._start(bcfg) if run.full or run.backfill or run.refetch or run.own_tax
+        run.since = (self._start(bcfg) if run.full or run.backfill or run.refetch
                      else self._since(key, bcfg))
         # The savings account (Tagesgeld), if the user assigned one: read from the start date until a run
         # read it without failures, then with the cash account.
@@ -627,11 +603,7 @@ class Syncer:
         try:
             adapter.login()
             self._phase("fetch")
-            # Once per broker: details also for transactions found in an import, for the tax of their
-            # dividends (Scalable's CSV export has none) - see _add_dividend_tax.
-            run.tax_backfill = not self.state.flag(tax_flag(key))
-            adapter.known_ids = {t for t, (status, _) in run.synced.items()
-                                 if not (run.tax_backfill and status == "existing")}
+            adapter.known_ids = set(run.synced)
             stored = self.state.meta(meta_keys.HISTORY_START(key))
             adapter.history_read = date.fromisoformat(stored) if stored else None
             adapter.full_giro = bool(adapter.giro_with_spending and run.bcfg.spending)
@@ -651,7 +623,7 @@ class Syncer:
                 self.vault.store_session(login_key(self.adapters, key), adapter)
 
     def _prepare(self, run: RunContext) -> None:
-        """What is new, unknown events reported, accounts, mappings, patterns, savings transfer pairs."""
+        """What is new, unknown events reported, accounts, mappings, savings transfer pairs."""
         cfg, key = run.cfg, run.key
         todo = [t for t in run.transactions if t.id not in run.synced]
         log.info("%s: %d transactions from the broker since %s, %d not synced yet", key, len(run.transactions),
@@ -664,7 +636,6 @@ class Syncer:
         run.mappings = assets_mod.mappings(self.state, key)
         run.mappings.update({isin: SecurityMapping(m.get("symbol") or isin, m.get("exchangeMic"), m.get("name"))
                              for isin, m in cfg.security_mappings.items()})
-        run.patterns = [TransferPattern.from_config(p) for p in cfg.transfer_patterns]
         # The savings side of a transfer between the cash and the savings account: booked with its cash side
         # (one transfer pair) - unless that was booked on its own before the savings account was read.
         run.paired = {t.id: t.pair for t in todo if t.pair and t.pair not in run.synced}
@@ -689,49 +660,12 @@ class Syncer:
                     if not self._settle_securities_cash(key, tx, run.accounts, existing, run.result):
                         run.unmatched.append(tx)
                     continue
-                self._sync_tx(wf, key, tx, run.accounts, run.mappings, run.patterns, existing, run.result)
+                self._sync_tx(wf, key, tx, run.accounts, run.mappings, existing, run.result)
         if run.paired:
             now_synced = self.state.synced(key)
             for tx_id, pair in run.paired.items():
                 if pair in now_synced:
                     self.state.mark(key, tx_id, "existing", now_synced[pair][1])
-
-    def _backfill_tax(self, run: RunContext, wf: WealthfolioClient) -> None:
-        """Once per broker: the tax of dividends matched with an import before (see _add_dividend_tax)."""
-        by_id = {a["id"]: a for a in run.activities}
-        added, tax_errors = 0, 0
-        for tx in run.transactions:
-            status, ids = run.synced.get(tx.id, ("", []))
-            if status == "existing" and ids and ids[0] in by_id:
-                try:
-                    added += self._add_dividend_tax(wf, tx, by_id[ids[0]])
-                except WealthfolioError as e:
-                    tax_errors += 1
-                    log.info("%s: tax not added to %s: %s", run.key, tx.id, e)
-        if added:
-            log.info("%s: added the tax to %d imported dividends", run.key, added)
-        if not tax_errors and not run.result.failed and not run.adapter.incomplete:
-            self.state.set_flag(tax_flag(run.key))
-
-    def _backfill_own_tax(self, run: RunContext, wf: WealthfolioClient) -> None:
-        """Once per broker (``own_tax_backfill``): the tax on the sync's own dividends booked before the adapter
-        could read it - only the ``tax`` field, so amount and comment (the fingerprint) stay."""
-        by_id = {a["id"]: a for a in run.activities}
-        added, errors = 0, 0
-        for tx in run.transactions:
-            status, ids = run.synced.get(tx.id, ("", []))
-            if status != "imported":
-                continue
-            for activity in (by_id[i] for i in ids if i in by_id):
-                try:
-                    added += self._add_dividend_tax(wf, tx, activity, own=tx_ref(run.key, tx))
-                except WealthfolioError as e:
-                    errors += 1
-                    log.info("%s: tax not added to %s: %s", run.key, tx.id, e)
-        if added:
-            log.info("%s: added the tax to %d dividends booked before", run.key, added)
-        if not errors and not run.result.failed:
-            self.state.set_flag(meta_keys.OWN_DIVIDEND_TAX(run.key))
 
     def _learn_assets(self, run: RunContext, wf: WealthfolioClient) -> None:
         """The Wealthfolio asset of every ISIN, from the sync's activities and, for positions, from imports."""
@@ -760,7 +694,7 @@ class Syncer:
         """Broker cash and positions vs. Wealthfolio's holdings - only after a run without failures."""
         if run.cash is None or run.result.failed:
             return
-        if run.result.created or run.repaired:
+        if run.result.created:
             time.sleep(self.recalc_wait)  # Wealthfolio recalculates holdings in the background
         self._reconcile(run.cfg, run.key, wf, run.accounts, run.cash, run.positions, run.mappings)
 
@@ -811,7 +745,7 @@ class Syncer:
                     or any(i in present for i in row[1] if i)):
                 continue
             try:
-                payloads = to_activities(tx, run.key, run.accounts, run.mappings, run.patterns)
+                payloads = to_activities(tx, run.key, run.accounts, run.mappings)
             except MappingError:
                 continue
             match = index.find(tx_ref(run.key, tx), payloads)
@@ -856,47 +790,29 @@ class Syncer:
             self.state.resolve_unknown(key, e["tx_id"])
 
     @staticmethod
-    def _add_dividend_tax(wf: WealthfolioClient, tx: Transaction, activity: dict, own: str = "") -> int:
+    def _add_dividend_tax(wf: WealthfolioClient, tx: Transaction, activity: dict) -> int:
         """Put the broker's tax on a dividend an import booked without it (Scalable's CSV has none).
 
         Only the ``tax`` field changes: amount (net) and comment stay, and tax is not part of
         Wealthfolio's duplicate fingerprint, so a re-import still finds the activity. The
-        sync's own activities and dividends that carry a tax already are left alone - unless ``own`` names the
-        sync's reference of ``tx``: then only the activity carrying it (``_backfill_own_tax``).
+        sync's own activities and dividends that carry a tax already are left alone.
         """
         if tx.kind != Kind.DIVIDEND or tx.tax <= 0 or activity.get("activityType") != "DIVIDEND":
             return 0
         comment = activity.get("comment") or ""
-        if (own not in comment) if own else ("[SYNC " in comment):
+        if "[SYNC " in comment:
             return 0
         try:
             if Decimal(str(activity.get("tax") or 0)) != 0:
                 return 0
         except ArithmeticError:
             return 0
-        payload = repair_mod.payload(activity)
-        payload.pop("asset", None)  # keep the asset
+        # The activity as it is, sent without "asset" so it keeps its own.
+        payload = {"id": activity["id"]}
+        payload.update({new: activity[old] for old, new in UPDATE_FIELDS.items() if activity.get(old) is not None})
         payload["tax"] = format(tx.tax.normalize(), "f")
         wf.update_activity(payload)
         return 1
-
-    def _repair_cash_assets(self, key: str, wf: WealthfolioClient, accounts: Accounts) -> int:
-        """Once per broker: the cash activities older versions created with a $CASH asset (brokersync.repair).
-
-        Until they are repaired nothing is booked: the sync would re-send a
-        transaction of theirs without the asset, which Wealthfolio doesn't
-        recognise as the same activity.
-        """
-        flag = meta_keys.CASH_ASSETS_REPAIRED(key)
-        if self.state.flag(flag):
-            return 0
-        updated, errors = repair_mod.repair(wf, key, accounts)
-        if errors:
-            raise WealthfolioError(
-                f"{len(errors)} Überträge aus früheren Versionen konnten nicht korrigiert werden (nichts gebucht, "
-                f"der nächste Abruf versucht es erneut): " + "; ".join(errors[:3]))
-        self.state.set_flag(flag)
-        return updated
 
     def _broker_cash(self, key: str, adapter: BrokerAdapter) -> list[CashBalance] | None:
         # The broker's balance, shown next to the run and compared with
@@ -923,8 +839,8 @@ class Syncer:
 
     def _history_start(self, key: str, adapter: BrokerAdapter, bcfg: config_mod.BrokerConfig) -> date | None:
         """The earliest day of the bank account's history the sync ever read (``meta history-start:<broker>``),
-        for adapters that read one. Versions before 0.11.0 kept it only for statements: without it, the first
-        successful run tells - it read from the start date, else NO_TAN_DAYS back."""
+        for adapters that read one. Without a stored one: the start date, else NO_TAN_DAYS before the first
+        successful run."""
         if adapter.history_start is None:
             return None
         stored = self.state.meta(meta_keys.HISTORY_START(key))
@@ -1055,10 +971,10 @@ class Syncer:
         return None
 
     def _sync_tx(self, wf: WealthfolioClient, key: str, tx: Transaction, accounts: Accounts,
-                 mappings: dict[str, SecurityMapping], patterns: list[TransferPattern], existing: ExistingIndex,
+                 mappings: dict[str, SecurityMapping], existing: ExistingIndex,
                  result: BrokerResult) -> None:
         try:
-            payloads = to_activities(tx, key, accounts, mappings, patterns)
+            payloads = to_activities(tx, key, accounts, mappings)
         except MappingError as e:
             result.failed += 1
             result.messages.append(f"{tx.datetime.date()} {tx.label or tx.kind} {tx.name}: {e}")

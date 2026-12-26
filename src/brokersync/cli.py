@@ -42,8 +42,7 @@ def _parser() -> argparse.ArgumentParser:
                                               "plus extra-names; restarts the UI when it changed (root, daily)")
     renew.add_argument("--dir", default=TLS_DIR)
     renew.add_argument("--no-restart", action="store_true", help="don't restart the web UI (deploy/setup.sh)")
-    sub.add_parser("migrate", help="bring the data of an older version up to date (encryption)")
-    sub.add_parser("rotate-key", help="re-encrypt everything for a new host key, read from stdin (deploy/setup.sh)")
+    sub.add_parser("migrate", help="set up a new installation's settings and keep the data's file modes tight")
     sub.add_parser("recover", help="finish or undo a re-encryption that was interrupted (also on every start)")
     sub.add_parser("security-status", help="what is protected how (the page Sicherheit)")
     sub.add_parser("backup", help="data/ as an encrypted archive to stdout: companion-cli backup > file.tar.gz")
@@ -126,21 +125,7 @@ def _renew_cert(args) -> int:
 def _migrate(args) -> int:
     from .security import migrate
 
-    for line in migrate(data_dir()) or ["Nothing to migrate."]:
-        print(line)
-    return 0
-
-
-def _rotate_key(args) -> int:
-    from . import crypto
-    from .security import rotate_host_key
-
-    try:
-        rotate_host_key(data_dir(), sys.stdin.buffer.read().strip())
-    except (crypto.Locked, ValueError) as e:
-        print(f"Key not rotated: {e}", file=sys.stderr)
-        return 1
-    print("Everything re-encrypted for the new key.")
+    migrate(data_dir())
     return 0
 
 
@@ -277,7 +262,7 @@ def _update_done(args) -> int:
 
 COMMANDS = {"serve": _serve, "run": _run, "reset-ui-password": _setup_code, "setup-code": _setup_code,
             "install-sc": _install_sc, "make-cert": _make_cert, "renew-cert": _renew_cert, "migrate": _migrate,
-            "rotate-key": _rotate_key, "security-status": _security_status, "backup": _backup, "restore": _restore,
+            "security-status": _security_status, "backup": _backup, "restore": _restore,
             "update-due": _update_due, "update-done": _update_done, "container": _container}
 
 
