@@ -618,6 +618,26 @@ def test_the_product_pages_download_is_read_from_its_holdings_sheet():
         Sources(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=page))).ishares("1", "x")
 
 
+def test_the_german_download_names_its_holdings_sheet_positionen():
+    german = workbook().replace(b'ss:Name="Holdings"', b'ss:Name="Positionen"')
+    s = Sources(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=german)))
+    assert [c.key for c in s.ishares("310714", "holdings")][:2] == ["NVDA:", "AAPL:"]
+
+
+def test_xtrackers_redirect_to_its_new_host_is_followed():
+    new = lookthrough.DWS.format(isin="IE00BM67HK77").replace("etf.dws.com", "etf.deutsche-am.com")
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if request.url.host == "etf.dws.com":
+            return httpx.Response(302, headers={"location": new})
+        return httpx.Response(404)
+
+    assert Sources(transport=httpx.MockTransport(answer)).xtrackers("IE00BM67HK77") is None
+    assert asked[-1] == new
+
+
 def test_the_country_fund_finders_are_asked_in_turn_and_the_number_may_be_only_the_key():
     nl = {"111111": {"isin": {"d": "IE0000000017"}, "productPageUrl": "/nl/a/nl/producten/111111/other"}}
     it = {"308858": {"isin": "IE00BJ5JNY98", "fundName": "Example IT Sector"}}  # no page: the key is the number
@@ -816,6 +836,44 @@ def test_an_ark_fund_is_found_on_its_page_and_its_full_holdings_downloaded():
     assert lookthrough.issuer({"name": "ARK Artificial Intelligence & Robotics UCITS ETF"}, {}) == "ARK"
     assert lookthrough.issuer({"name": "Future of Defence UCITS ETF"}, {}) == "HANetf"
     assert lookthrough.issuer({"name": "EMQQ Emerging Markets Internet UCITS ETF"}, {}) == "HANetf"
+
+
+def first_trust(weight: str = "19.5") -> dict[str, httpx.Response]:
+    page = ('{"id": 77, "displayName": "Example", "shareclasses": [{ "id": 5, "fundId": 77,\n "currency": "USD",'
+            ' "isin": "IE0000000017", "listings": [{"id": 3, "fundId": 77, "name": "Example"}]}]}')
+    held = [{"value": weight, "security_info": {"security_name": f"Example {n}, Inc.", "Custom": code,
+                                                "classifications": {"1": "Industrials"}}}
+            for n, code in enumerate(["AAA", "BB.FP", "CCC", "DDD", "EEE"])]
+    return {"/de/retail/": httpx.Response(200, text=page),
+            "fund_id=77&": httpx.Response(200, json={"as_at_date": "2026-12-30", "fund_holdings_info": held})}
+
+
+def test_a_first_trust_fund_is_read_by_the_number_its_fund_list_gives_the_isin():
+    s, asked = issuers(first_trust())
+    lines, source = fetch(s, "IE0000000017", by="First Trust")
+    assert source == "First Trust" and [c.key for c in lines][:2] == ["AAA:", "BB:FP"]
+    assert lines[0].weight == D("0.195") and lines[0].sector == "Industrials"
+    with pytest.raises(NoSource):
+        fetch(s, "IE0000000025", by="First Trust")
+    assert sum("/de/retail/" in a for a in asked) == 1  # read once a pass
+    with pytest.raises(SourceError, match="keine Fondsliste"):
+        fetch(issuers({"/de/retail/": httpx.Response(200, text="<html></html>")})[0], "IE0000000017", by="First Trust")
+    bad = {**first_trust(), "fund_id=77&": httpx.Response(200, json={"detail": "x"})}
+    with pytest.raises(SourceError, match="keine Positionsliste"):
+        fetch(issuers(bad)[0], "IE0000000017", by="First Trust")
+
+
+def test_an_upload_is_replaced_once_its_issuer_can_be_fetched_and_kept_when_that_fails(tmp_path):
+    state = State(tmp_path)
+    depot = Depot(positions=[{"id": "a-ft", "isin": "IE0000000017", "name": "First Trust Example UCITS ETF",
+                              "currency": "USD", "value": D(1)}])
+    state.set_fund("a-ft", "Example", [["OLD:", "Old", "1", "", "", ""]])
+    lookthrough.set_status(state, "a-ft", status="upload", source="Upload")
+    lookthrough.update(state, depot, issuers({})[0], force=True)
+    assert state.funds()["a-ft"]["constituents"][0][0] == "OLD:"
+    lookthrough.update(state, depot, issuers(first_trust())[0], force=True)
+    assert len(state.funds()["a-ft"]["constituents"]) == 5
+    assert lookthrough.status(state, "a-ft")["source"] == "First Trust"
 
 
 def test_a_hanetf_fund_is_read_from_its_holdings_file_by_the_shipped_code(monkeypatch):

@@ -72,7 +72,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: "pip install --require-hashes --only-binary :all: -r requirements-dev.txt"
-      - run: pip-audit -r requirements.txt --require-hashes --disable-pip --progress-spinner off
+      # bleach's linkify (unused here), accepted until 2027-03-31: docs/SECURITY-OPERATIONS.md "Exceptions".
+      - run: pip-audit -r requirements.txt --require-hashes --disable-pip --progress-spinner off --ignore-vuln GHSA-g75f-g53v-794x
       - run: pip-audit -r requirements-verify.txt --require-hashes --disable-pip --progress-spinner off
       - run: pip-audit -r requirements-dev.txt --require-hashes --disable-pip --progress-spinner off
 

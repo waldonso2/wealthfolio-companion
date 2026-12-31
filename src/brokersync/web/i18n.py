@@ -1264,10 +1264,10 @@ EN: dict[str, str] = {
         "upload it here. It counts until you upload a new one."),
     ("Welche Aktien in deinen ETFs stecken und wie sie sich mit deinen Einzelwerten addieren. Die Positionslisten "
      "holt der Dienst jeden Morgen selbst bei den Anbietern (iShares, Xtrackers, SPDR, Amundi, Invesco, Vanguard, "
-     "VanEck, ARK)."): (
+     "VanEck, ARK, First Trust)."): (
         "Which stocks are in your ETFs and how they add up with your single holdings. The service fetches the "
         "holdings lists itself every morning from the issuers (iShares, Xtrackers, SPDR, Amundi, Invesco, Vanguard, "
-        "VanEck, ARK)."),
+        "VanEck, ARK, First Trust)."),
     "{funds} ETFs durchleuchtet · {open} ohne Positionsliste · {singles} Einzelwerte": (
         "{funds} ETFs looked through · {open} without a holdings list · {singles} single holdings"),
     "Nicht in der Tabelle, weil ihre Positionsliste noch fehlt: {names}.": (

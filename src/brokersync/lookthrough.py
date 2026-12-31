@@ -140,9 +140,10 @@ def parse(data: bytes) -> tuple[Constituent, ...]:
 
 
 # ── fetching ─────────────────────────────────────────────────────────────────
-HOSTS = ("www.ishares.com", "www.blackrock.com", "etf.dws.com", "www.ssga.com", "www.amundietf.de",
-         "dng-api.invesco.com", "www.vanguard.co.uk", "www.vaneck.com", "europe.ark-funds.com",
-         "fundcentres.lgim.com", "fundcentres.landg.com", "hanetf.com", "www.finanzfluss.de")
+HOSTS = ("www.ishares.com", "www.blackrock.com", "etf.dws.com", "etf.deutsche-am.com", "www.ssga.com",
+         "www.amundietf.de", "dng-api.invesco.com", "www.vanguard.co.uk", "www.vaneck.com", "europe.ark-funds.com",
+         "fundcentres.lgim.com", "fundcentres.landg.com", "hanetf.com", "www.finanzfluss.de",
+         "www.ftglobalportfolios.com")
 BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 MAX_BYTES = 20 * 1024 * 1024
 MAX_COLUMN = 16384  # Excel's last column, XFD
@@ -183,6 +184,13 @@ ARK_TER = re.compile(r"Gesamtkostenquote</td>\s*<td>\s*(\d+[.,]\d+)\s*%")  # the
 # HANetf: the holdings XLSX lies under the fund's code and ISIN (the code from the shipped list - HANetf's site
 # answers automatic requests with a bot check, its files don't).
 HANETF_DOC = "https://hanetf.com/wp-content/assets/upload/Holdings-{code}-{isin}-all-all.xlsx"
+# First Trust (Europe): every page of its site carries the fund list (fund number and ISIN of each share class); the
+# holdings come as JSON by that number, without a date the newest.
+# Its terms need written consent: given for all private users (12/2026).
+FIRST_TRUST = "https://www.ftglobalportfolios.com"
+FIRST_TRUST_LIST = FIRST_TRUST + "/de/retail/"
+FIRST_TRUST_ID = re.compile(r'"fundId":\s*(\d+),[^{}]*?"isin":\s*"([A-Z]{2}[A-Z0-9]{9}\d)"')
+FIRST_TRUST_DOC = FIRST_TRUST + "/srp/api/fund-holdings/1/?fund_id={fund}&language=en_GB"
 # Finanzfluss: every ETF's page names its TER in the page's FAQ data ("… hat eine Gesamtkostenquote (TER) von 0,22%") -
 # the TER of a fund whose issuer lists none (Xtrackers, Invesco, Vanguard, VanEck, UBS, …), by ISIN.
 FINANZFLUSS = "https://www.finanzfluss.de/informer/etf/{isin}/"
@@ -312,6 +320,7 @@ def xlsx_rows(data: bytes) -> list[list[str]]:
 
 
 SS = "{urn:schemas-microsoft-com:office:spreadsheet}"
+SHEETS_DE = {"Holdings": "Positionen"}  # iShares names the sheet in the requested locale since 12/2026 (#255)
 
 
 def workbook_rows(data: bytes, sheet: str) -> list[list[str]]:
@@ -322,7 +331,8 @@ def workbook_rows(data: bytes, sheet: str) -> list[list[str]]:
         root = ElementTree.fromstring(text)  # noqa: S314 - no entities resolved (see xlsx_rows)
     except ElementTree.ParseError as e:
         raise SourceError(N_("Keine lesbare Excel-Datei.")) from e
-    table = next((w for w in root.iter(f"{SS}Worksheet") if w.get(f"{SS}Name") == sheet), None)
+    names = (sheet, SHEETS_DE.get(sheet, sheet))
+    table = next((w for w in root.iter(f"{SS}Worksheet") if w.get(f"{SS}Name") in names), None)
     if table is None:
         raise SourceError(N_("Die Datei enthält keine Positionen."))
     rows = []
@@ -469,6 +479,7 @@ class Sources:
         self._vaneck: dict[str, str] | None = None
         self._ark: dict[str, str] | None = None
         self._hanetf_ter = False
+        self._first_trust: dict[str, str] | None = None
         self._sent = 0.0
 
     @property
@@ -811,6 +822,26 @@ class Sources:
             raise SourceError(f"HANetf: keine Positionsliste zu {code}.")
         return self._file(data, "HANetf")
 
+    def first_trust(self, isin: str) -> tuple[Constituent, ...] | None:
+        if self._first_trust is None:  # the fund list once a pass: ISIN -> fund number
+            page = (self._get(FIRST_TRUST_LIST, "First Trust") or b"").decode(errors="replace")
+            self._first_trust = {code: fund for fund, code in FIRST_TRUST_ID.findall(page)}
+        if not self._first_trust:
+            raise SourceError("First Trust: keine Fondsliste auf der Website gefunden.")
+        if not (fund := self._first_trust.get(isin)):
+            return None
+        rows = [["Name", "Ticker", "Exchange", "Sector", "Weight (%)"]]
+        try:
+            answer = json.loads(self._get(FIRST_TRUST_DOC.format(fund=fund), "First Trust") or b"")
+            for h in answer["fund_holdings_info"]:
+                info = h["security_info"]
+                ticker, _, exchange = (info.get("Custom") or "").partition(".")  # "SU.FP", US stocks "PWR"
+                rows.append([info["security_name"], ticker, exchange,
+                             (info.get("classifications") or {}).get("1", ""), h["value"]])
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise SourceError(f"First Trust: keine Positionsliste zu Fonds {fund}.") from e
+        return self._file(_rows_to_csv(rows), "First Trust")
+
     def invesco(self, isin: str) -> tuple[Constituent, ...] | None:
         error: SourceError | None = None
         for kind in ("index", "fund"):
@@ -950,7 +981,8 @@ ISSUERS = {"iShares": r"\bishares\b", "SPDR": r"\bspdr\b|state street", "Xtracke
            "BNP Paribas": r"\bbnp\b",
            "HANetf": r"\bhan-?etf\b|future of defence|\bemqq\b"}
 FETCHERS = {"Xtrackers": "xtrackers", "SPDR": "spdr", "Amundi": "amundi", "Invesco": "invesco", "Vanguard": "vanguard",
-            "VanEck": "vaneck", "ARK": "ark", "HANetf": "hanetf"}
+            "VanEck": "vaneck", "ARK": "ark", "HANetf": "hanetf",
+            "First Trust": "first_trust"}
 FUND_NAME = re.compile(r"\b(?:etf|ucits|fonds|fund|index|msci|ftse|s&p ?500|stoxx|nasdaq)\b", re.I)
 
 
@@ -990,12 +1022,12 @@ def _update(state: State, depot: Depot, sources: Sources, force: bool, deadline:
             break
         state.set_meta(meta_keys.FUNDS_PROGRESS(), json.dumps({"n": n, "m": len(todo), "name": p["name"]}))
         st = status(state, p["id"])
-        if st.get("status") == "upload" and not st.get("url"):
-            continue
+        by = issuer(p, st)
+        if st.get("status") == "upload" and not st.get("url") and by not in FETCHERS:
+            continue  # an upload from before its issuer had a fetcher is replaced once a fetch works
         due = {"ok": REFRESH_DAYS, "none": NONE_DAYS, "error": REFRESH_DAYS}.get(st.get("status", ""), 0)
         if not force and _days(st.get("at")) < due:
             continue
-        by = issuer(p, st)
         try:
             if not (p["isin"] or st.get("url")):
                 if not is_fund(p, st):
