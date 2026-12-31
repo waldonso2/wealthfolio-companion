@@ -163,7 +163,7 @@ review.
 
 | Id / input | Reason | Owner | Review by |
 |---|---|---|---|
-| none | | | |
+| GHSA-g75f-g53v-794x (bleach 6.4.0, via fints) | CPU exhaustion only in `linkify(parse_email=True)`; fints calls only `bleach.clean`, the service none of it. No fixed version exists; remove the entry once one is locked | waldonso2 | 2027-03-31 |
 
 ## 4. What the release verification does not cover (gap analysis of wealthfolio-importer-addon#150)
 
