@@ -185,7 +185,8 @@ ARK_TER = re.compile(r"Gesamtkostenquote</td>\s*<td>\s*(\d+[.,]\d+)\s*%")  # the
 # answers automatic requests with a bot check, its files don't).
 HANETF_DOC = "https://hanetf.com/wp-content/assets/upload/Holdings-{code}-{isin}-all-all.xlsx"
 # First Trust (Europe): every page of its site carries the fund list (fund number and ISIN of each share class); the
-# holdings come as JSON by that number, without a date the newest. Its terms need written consent: given for all private users (12/2026).
+# holdings come as JSON by that number, without a date the newest.
+# Its terms need written consent: given for all private users (12/2026).
 FIRST_TRUST = "https://www.ftglobalportfolios.com"
 FIRST_TRUST_LIST = FIRST_TRUST + "/de/retail/"
 FIRST_TRUST_ID = re.compile(r'"fundId":\s*(\d+),[^{}]*?"isin":\s*"([A-Z]{2}[A-Z0-9]{9}\d)"')
