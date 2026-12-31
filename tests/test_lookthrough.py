@@ -618,6 +618,26 @@ def test_the_product_pages_download_is_read_from_its_holdings_sheet():
         Sources(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=page))).ishares("1", "x")
 
 
+def test_the_german_download_names_its_holdings_sheet_positionen():
+    german = workbook().replace(b'ss:Name="Holdings"', b'ss:Name="Positionen"')
+    s = Sources(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=german)))
+    assert [c.key for c in s.ishares("310714", "holdings")][:2] == ["NVDA:", "AAPL:"]
+
+
+def test_xtrackers_redirect_to_its_new_host_is_followed():
+    new = lookthrough.DWS.format(isin="IE00BM67HK77").replace("etf.dws.com", "etf.deutsche-am.com")
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if request.url.host == "etf.dws.com":
+            return httpx.Response(302, headers={"location": new})
+        return httpx.Response(404)
+
+    assert Sources(transport=httpx.MockTransport(answer)).xtrackers("IE00BM67HK77") is None
+    assert asked[-1] == new
+
+
 def test_the_country_fund_finders_are_asked_in_turn_and_the_number_may_be_only_the_key():
     nl = {"111111": {"isin": {"d": "IE0000000017"}, "productPageUrl": "/nl/a/nl/producten/111111/other"}}
     it = {"308858": {"isin": "IE00BJ5JNY98", "fundName": "Example IT Sector"}}  # no page: the key is the number

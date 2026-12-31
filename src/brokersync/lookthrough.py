@@ -140,8 +140,8 @@ def parse(data: bytes) -> tuple[Constituent, ...]:
 
 
 # ── fetching ─────────────────────────────────────────────────────────────────
-HOSTS = ("www.ishares.com", "www.blackrock.com", "etf.dws.com", "www.ssga.com", "www.amundietf.de",
-         "dng-api.invesco.com", "www.vanguard.co.uk", "www.vaneck.com", "europe.ark-funds.com",
+HOSTS = ("www.ishares.com", "www.blackrock.com", "etf.dws.com", "etf.deutsche-am.com", "www.ssga.com",
+         "www.amundietf.de", "dng-api.invesco.com", "www.vanguard.co.uk", "www.vaneck.com", "europe.ark-funds.com",
          "fundcentres.lgim.com", "fundcentres.landg.com", "hanetf.com", "www.finanzfluss.de")
 BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 MAX_BYTES = 20 * 1024 * 1024
@@ -312,6 +312,7 @@ def xlsx_rows(data: bytes) -> list[list[str]]:
 
 
 SS = "{urn:schemas-microsoft-com:office:spreadsheet}"
+SHEETS_DE = {"Holdings": "Positionen"}  # iShares names the sheet in the requested locale since 12/2026 (#255)
 
 
 def workbook_rows(data: bytes, sheet: str) -> list[list[str]]:
@@ -322,7 +323,8 @@ def workbook_rows(data: bytes, sheet: str) -> list[list[str]]:
         root = ElementTree.fromstring(text)  # noqa: S314 - no entities resolved (see xlsx_rows)
     except ElementTree.ParseError as e:
         raise SourceError(N_("Keine lesbare Excel-Datei.")) from e
-    table = next((w for w in root.iter(f"{SS}Worksheet") if w.get(f"{SS}Name") == sheet), None)
+    names = (sheet, SHEETS_DE.get(sheet, sheet))
+    table = next((w for w in root.iter(f"{SS}Worksheet") if w.get(f"{SS}Name") in names), None)
     if table is None:
         raise SourceError(N_("Die Datei enthält keine Positionen."))
     rows = []
