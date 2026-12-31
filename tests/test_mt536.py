@@ -208,7 +208,7 @@ def test_a_failing_request_never_stops_the_run(monkeypatch, caplog):
     a = DkbAdapter(PROFILES[DkbAdapter])
     a.login()
     caplog.set_level(logging.INFO, logger="brokersync.adapters.fints")
-    assert a.get_transactions(None)
+    assert a.get_transactions(datetime(2026, 8, 1, tzinfo=UTC))  # the recording, whatever today is
     assert "nicht lesbar: 9010 Nicht erlaubt" in caplog.text
 
 
