@@ -28,7 +28,7 @@
 {% endfor %}{% endmacro %}
 <div class="card">
   <h1>{{ _("X-Ray") }}</h1>
-  <p>{{ _("Welche Aktien in deinen ETFs stecken und wie sie sich mit deinen Einzelwerten addieren. Die Positionslisten holt der Dienst jeden Morgen selbst bei den Anbietern (iShares, Xtrackers, SPDR, Amundi, Invesco, Vanguard, VanEck, ARK).") }}</p>
+  <p>{{ _("Welche Aktien in deinen ETFs stecken und wie sie sich mit deinen Einzelwerten addieren. Die Positionslisten holt der Dienst jeden Morgen selbst bei den Anbietern (iShares, Xtrackers, SPDR, Amundi, Invesco, Vanguard, VanEck, ARK, First Trust).") }}</p>
   {% if positions %}<p>{{ _("{funds} ETFs durchleuchtet · {open} ohne Positionsliste · {singles} Einzelwerte", funds=fund_list | length, open=pending | length, singles=singles) }}</p>{% endif %}
   {% if pending %}<p class="muted">{{ _("Nicht in der Tabelle, weil ihre Positionsliste noch fehlt: {names}.", names=pending | map(attribute="name") | join(", ")) }}</p>{% endif %}
   {% if last.at %}<p class="muted">{{ _("Letzter Abruf {when}: {fetched} Positionslisten geholt, {failed} fehlgeschlagen.", when=last.at | local, fetched=last.fetched or 0, failed=last.failed or 0) }}</p>{% endif %}
